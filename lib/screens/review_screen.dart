@@ -7,6 +7,7 @@ import '../services/review_service.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
 import '../widgets/star_rating_widget.dart';
+import '../widgets/connectivity_widgets.dart';
 
 class ReviewScreen extends StatefulWidget {
   final int bookingId;
@@ -82,6 +83,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
   }
 
   Future<void> _submit() async {
+    if (_isSubmitting) return;
     if (_overallRating == null &&
         _driverRating == null &&
         _vehicleRating == null &&
@@ -89,9 +91,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
         _selectedVehicleTags.isEmpty &&
         _driverCommentController.text.trim().isEmpty &&
         _vehicleCommentController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add at least a rating or a comment.')),
-      );
+      FxSnackbar.showInfo(context, 'Add at least a rating or a comment.');
       return;
     }
     setState(() => _isSubmitting = true);
@@ -108,19 +108,12 @@ class _ReviewScreenState extends State<ReviewScreen> {
     if (!mounted) return;
     setState(() => _isSubmitting = false);
     if (result['success']) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Review submitted, thank you!'), backgroundColor: FxColors.primary),
-      );
+      FxSnackbar.showSuccess(context, 'Review submitted, thank you!');
       Navigator.pop(context, true);
     } else if (result['code'] == 409) {
       Navigator.pop(context, true);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result['error'] ?? 'Unknown error'),
-          backgroundColor: FxColors.error,
-        ),
-      );
+      FxSnackbar.showError(context, result['error'] ?? 'Unknown error');
     }
   }
 

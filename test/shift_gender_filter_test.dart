@@ -38,12 +38,12 @@ void main() {
       _shift(5, 'Female'),
     ];
 
-    test('female viewer sees ONLY female-only shifts', () {
+    test('female viewer sees female-only + both-gender shifts', () {
       final visible = Shift.visibleFor(shifts, viewerIsFemale: true);
-      expect(visible.map((s) => s.shiftId), [1, 5]);
+      expect(visible.map((s) => s.shiftId), [1, 3, 4, 5]);
     });
 
-    test('non-female viewer sees everything EXCEPT female-only shifts', () {
+    test('non-female viewer sees male-only + both-gender shifts', () {
       final visible = Shift.visibleFor(shifts, viewerIsFemale: false);
       expect(visible.map((s) => s.shiftId), [2, 3, 4]);
     });

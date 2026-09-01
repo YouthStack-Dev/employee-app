@@ -13,6 +13,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _tripReminderEnabled = false;
   bool _snoozeEnabled = false;
+  bool _isSaving = false;
 
   double _reminderMins = 5;
   double _snoozeMins = 2;
@@ -28,22 +29,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
       '${_snoozeMins.round()} min${_snoozeMins.round() == 1 ? '' : 's'}';
 
   Future<void> _save() async {
-    final is24 = context.read<TimeFormatProvider>().is24Hour;
-    await context.read<TimeFormatProvider>().setFormat(is24Hour: is24);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('Settings saved'),
-          backgroundColor: _royalBlue,
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(milliseconds: 1200),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      );
-    await Future.delayed(const Duration(milliseconds: 1200));
-    if (mounted) Navigator.pop(context);
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      final is24 = context.read<TimeFormatProvider>().is24Hour;
+      await context.read<TimeFormatProvider>().setFormat(is24Hour: is24);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('Settings saved'),
+            backgroundColor: _royalBlue,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(milliseconds: 1200),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        );
+      await Future.delayed(const Duration(milliseconds: 1200));
+      if (mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
@@ -149,7 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: SizedBox(
             height: 72,
             child: ElevatedButton(
-              onPressed: _save,
+              onPressed: _isSaving ? null : _save,
               style: ElevatedButton.styleFrom(
                 backgroundColor: _royalBlue,
                 foregroundColor: Colors.white,

@@ -6,6 +6,7 @@ import '../constants/app_theme.dart';
 import '../widgets/fx_widgets.dart';
 import '../services/tracking_service.dart';
 import 'forgot_password_screen.dart';
+import '../widgets/connectivity_widgets.dart';
 import 'tenant_select_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -55,6 +56,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.isLoading) return;
+
     final tenantId = _tenantController.text.trim();
     final username = _usernameController.text.trim();
     final password = _passwordController.text;
@@ -67,7 +71,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (_tenantError != null || _usernameError != null || _passwordError != null) return;
 
-    final auth = Provider.of<AuthProvider>(context, listen: false);
     final success = await auth.login(tenantId, username, password);
 
     if (!mounted) return;
@@ -81,12 +84,14 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleSendOtp({required bool isEmail}) async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.isLoading) return;
+
     final username = isEmail ? _otpEmailController.text.trim() : _phoneController.text.trim();
     if (username.isEmpty) {
       _toast(isEmail ? 'Please enter your email' : 'Please enter your phone number', error: true);
       return;
     }
-    final auth = Provider.of<AuthProvider>(context, listen: false);
     final result = await auth.sendOtp(username);
 
     if (!mounted) return;
@@ -100,6 +105,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleVerifyOtp({required bool isEmail}) async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.isLoading) return;
+
     final username = isEmail ? _otpEmailController.text.trim() : _phoneController.text.trim();
     final otp = _otpCodeController.text.trim();
 
@@ -108,7 +116,6 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    final auth = Provider.of<AuthProvider>(context, listen: false);
     final success = await auth.verifyOtp(username, otp);
 
     if (!mounted) return;
@@ -127,15 +134,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _toast(String msg, {bool error = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: error ? FxColors.error : FxColors.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+    if (error) {
+      FxSnackbar.showError(context, msg);
+    } else {
+      FxSnackbar.showSuccess(context, msg);
+    }
   }
 
   @override
@@ -430,8 +433,11 @@ class _LoginScreenState extends State<LoginScreen> {
           width: double.infinity,
           child: OutlinedButton.icon(
             onPressed: () => setState(() {
-              _showPasswordLogin = true;
-              _showPhoneOtp = false;
+              if (isEmail) {
+                _showPasswordLogin = true;
+              } else {
+                _showPhoneOtp = false;
+              }
               _isOtpSent = false;
               _otpCodeController.clear();
             }),

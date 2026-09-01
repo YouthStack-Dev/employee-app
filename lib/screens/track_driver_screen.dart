@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_polyline_points/flutter_polyline_points.dart';
+import '../widgets/connectivity_widgets.dart';
 
 class TrackDriverScreen extends StatefulWidget {
   final Map<String, dynamic> booking;
@@ -103,6 +104,9 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
   }
 
   Future<void> _initTracking() async {
+    _driverSubscription?.cancel();
+    _driverSubscription = null;
+
     setState(() {
       _isLoading = true;
       _error = null;
@@ -323,10 +327,10 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
               if (await canLaunchUrl(uri)) {
                   await launchUrl(uri);
               } else {
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not launch dialer')));
+                   if (mounted) FxSnackbar.showError(context, 'Could not launch dialer');
               }
           } else {
-               if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Phone permission required')));
+                if (mounted) FxSnackbar.showError(context, 'Phone permission required');
           }
       }
   }

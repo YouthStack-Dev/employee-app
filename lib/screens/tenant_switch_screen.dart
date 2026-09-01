@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../constants/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/connectivity_widgets.dart';
 
 class TenantSwitchScreen extends StatefulWidget {
   const TenantSwitchScreen({super.key});
@@ -37,6 +38,7 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
   }
 
   Future<void> _switchTenant(Map<String, dynamic> tenant) async {
+    if (_switchingTenantId != null) return;
     final id = tenant['tenant_id']?.toString();
     if (id == null) return;
 
@@ -50,14 +52,7 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
     if (ok) {
       Navigator.pop(context, true);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(auth.error ?? 'Failed to switch organization'),
-          backgroundColor: FxColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
+      FxSnackbar.showError(context, auth.error ?? 'Failed to switch organization');
     }
   }
 

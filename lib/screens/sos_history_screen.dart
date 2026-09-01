@@ -31,6 +31,7 @@ class _SosHistoryScreenState extends State<SosHistoryScreen> {
   }
 
   Future<void> _fetch() async {
+    if (_isLoading) return;
     setState(() {
       _isLoading = true;
       _error = null;

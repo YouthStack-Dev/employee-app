@@ -4,14 +4,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 class TimeFormatProvider extends ChangeNotifier {
   static const _prefsKey = 'time_format_24h';
 
-  bool _is24Hour = true;
+  bool _is24Hour = false;
 
   bool get is24Hour => _is24Hour;
 
   /// Loads the persisted time format preference (defaults to 24-hour).
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    _is24Hour = prefs.getBool(_prefsKey) ?? true;
+    _is24Hour = prefs.getBool(_prefsKey) ?? false;
     notifyListeners();
   }
 

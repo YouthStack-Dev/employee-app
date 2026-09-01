@@ -1,5 +1,6 @@
 class Booking {
   final int? id;
+  final int? employeeId;
   final String? status;
   final String? date;
   final String? pickupLocation;
@@ -21,6 +22,7 @@ class Booking {
 
   Booking({
     this.id,
+    this.employeeId,
     this.status,
     this.date,
     this.pickupLocation,
@@ -44,6 +46,7 @@ class Booking {
   factory Booking.fromJson(Map<String, dynamic> json) {
     return Booking(
       id: json['booking_id'] is int ? json['booking_id'] : int.tryParse(json['booking_id']?.toString() ?? ''),
+      employeeId: json['employee_id'] is int ? json['employee_id'] : int.tryParse(json['employee_id']?.toString() ?? ''),
       status: json['status'],
       date: json['booking_date'] ?? json['date'],
       pickupLocation: json['pickup_location'],
@@ -68,6 +71,7 @@ class Booking {
   }
   Booking copyWith({
     int? id,
+    int? employeeId,
     String? status,
     String? date,
     String? pickupLocation,
@@ -89,6 +93,7 @@ class Booking {
   }) {
     return Booking(
       id: id ?? this.id,
+      employeeId: employeeId ?? this.employeeId,
       status: status ?? this.status,
       date: date ?? this.date,
       pickupLocation: pickupLocation ?? this.pickupLocation,

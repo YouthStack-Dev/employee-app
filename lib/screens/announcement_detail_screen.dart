@@ -6,6 +6,7 @@ import '../providers/announcement_provider.dart';
 import '../providers/time_format_provider.dart';
 import '../utils/time_format.dart';
 import '../constants/app_colors.dart';
+import '../widgets/connectivity_widgets.dart';
 
 class AnnouncementDetailScreen extends StatefulWidget {
   final Announcement announcement;
@@ -37,16 +38,12 @@ class _AnnouncementDetailScreenState extends State<AnnouncementDetailScreen> {
       final uri = Uri.parse(url);
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Could not open link.')),
-          );
+          FxSnackbar.showError(context, 'Could not open link.');
         }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Invalid URL provided.')),
-        );
+        FxSnackbar.showError(context, 'Invalid URL provided.');
       }
     }
   }

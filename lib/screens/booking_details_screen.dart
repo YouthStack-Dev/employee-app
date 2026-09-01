@@ -17,6 +17,7 @@ import '../widgets/skeletons.dart';
 import 'edit_booking_screen.dart';
 import 'review_screen.dart';
 import 'track_driver_screen.dart';
+import '../widgets/connectivity_widgets.dart';
 
 class BookingDetailsScreen extends StatefulWidget {
   final int bookingId;
@@ -56,6 +57,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
   }
 
   Future<void> _fetchBookingDetails() async {
+    if (_isLoading) return;
     setState(() => _isLoading = true);
     final result = await _bookingService.getBookingDetails(widget.bookingId);
     final prefs = await SharedPreferences.getInstance();
@@ -104,6 +106,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
   }
 
   Future<void> _handleCancel() async {
+    if (_isCancelling) return;
     final reasonController = TextEditingController();
     final confirm = await showDialog<bool>(
       context: context,
@@ -145,27 +148,20 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     reasonController.dispose();
     if (confirm != true) return;
     setState(() => _isCancelling = true);
-    final result = await _bookingService.cancelBooking(
-      widget.bookingId,
-      reason: reason.isEmpty ? null : reason,
-    );
-    if (!mounted) return;
-    setState(() => _isCancelling = false);
-    if (result['success']) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Booking cancelled'),
-          backgroundColor: FxColors.primary,
-        ),
+    try {
+      final result = await _bookingService.cancelBooking(
+        widget.bookingId,
+        reason: reason.isEmpty ? null : reason,
       );
-      Navigator.pop(context, true);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result['error'] ?? 'Failed'),
-          backgroundColor: FxColors.error,
-        ),
-      );
+      if (!mounted) return;
+      if (result['success']) {
+        FxSnackbar.showSuccess(context, 'Booking cancelled');
+        Navigator.pop(context, true);
+      } else {
+        FxSnackbar.showError(context, result['error'] ?? 'Failed');
+      }
+    } finally {
+      if (mounted) setState(() => _isCancelling = false);
     }
   }
 
@@ -364,13 +360,13 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final isFutureOrToday = bookingDate != null && !bookingDate.isBefore(today);
-    final isRequestOrScheduled =
-        b.status == 'Request' || b.status == 'Scheduled';
+    final isRequest =
+        b.status == 'Request';
     final isCancelled = b.status == 'Cancelled';
-    final canCancel = !widget.isReadOnly && isRequestOrScheduled;
+    final canCancel = !widget.isReadOnly && isRequest;
     final canEdit =
         !widget.isReadOnly &&
-        (isRequestOrScheduled || (isCancelled && isFutureOrToday));
+        (isRequest || (isCancelled && isFutureOrToday));
     final hasDriver = b.routeDetails?['driver_details'] != null;
     final canTrack = ['Scheduled', 'Ongoing'].contains(b.status) && hasDriver;
 
@@ -414,8 +410,6 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
           ),
           const SizedBox(width: 4),
           Text('Booking Details', style: FxText.headlineMd()),
-          const Spacer(),
-          const Icon(Icons.notifications_outlined, color: FxColors.primary),
         ],
       ),
     );

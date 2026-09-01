@@ -10,6 +10,7 @@ import '../providers/booking_provider.dart';
 import '../providers/time_format_provider.dart';
 import '../services/review_service.dart';
 import '../widgets/fx_widgets.dart';
+import '../widgets/connectivity_widgets.dart';
 import '../widgets/skeletons.dart';
 import '../utils/time_format.dart';
 import 'announcements_screen.dart';
@@ -24,6 +25,7 @@ import 'personal_details_screen.dart';
 import 'review_screen.dart';
 import 'settings_screen.dart';
 import 'sos_details_screen.dart';
+import 'help_screen.dart';
 import 'sos_history_screen.dart';
 import 'tenant_switch_screen.dart';
 import 'track_driver_screen.dart';
@@ -39,6 +41,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   int _bottomIndex = 0; // 0 bookings (default), 1 profile
   int _segmentIndex = 0; // 0 upcoming, 1 past
   bool _isActiveCardExpanded = true;
+  bool _isSendingSOS = false;
+  bool _isCancelling = false;
+  bool _isLoggingOut = false;
+  bool _isOpeningReview = false;
   DateTime _selectedHistoryDate = DateTime.now();
   List<Map<String, dynamic>> _switchableTenants = [];
 
@@ -66,15 +72,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       MaterialPageRoute(builder: (_) => const TenantSwitchScreen()),
     );
     if (switched == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Organization switched'),
-          backgroundColor: FxColors.primary,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
-      _refreshBookings();
+      FxSnackbar.showInfo(context, 'Organization switched');
     }
   }
 
@@ -477,14 +475,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
         .join();
 
     void showNote(String message) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: FxColors.primary,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
+      FxSnackbar.showInfo(context, message);
     }
 
     return Container(
@@ -503,7 +494,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
             _menuTile(
               icon: Icons.help_outline_rounded,
               label: 'Help',
-              onTap: () => showNote('Help is coming soon.'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const HelpScreen()),
+              ),
             ),
             const SizedBox(height: 18),
             _sectionCard(
@@ -523,12 +517,6 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
             _sectionCard(
               title: 'More',
               children: [
-                _menuTile(
-                  icon: Icons.feedback_outlined,
-                  label: 'App Feedback',
-                  onTap: () => showNote('App Feedback is coming soon.'),
-                ),
-                const _RowDivider(color: divider),
                 _menuTile(
                   icon: Icons.settings_outlined,
                   label: 'Settings',
@@ -556,7 +544,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                 _menuTile(
                   icon: Icons.logout_rounded,
                   label: 'Logout',
-                  onTap: _handleLogout,
+                  onTap: _isLoggingOut ? null : _handleLogout,
                 ),
               ],
             ),
@@ -722,6 +710,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   }
 
   Future<void> _handleLogout() async {
+    if (_isLoggingOut) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -742,9 +731,14 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await Provider.of<AuthProvider>(context, listen: false).logout();
-    if (!mounted) return;
-    Navigator.pushNamedAndRemoveUntil(context, '/login', (r) => false);
+    setState(() => _isLoggingOut = true);
+    try {
+      await Provider.of<AuthProvider>(context, listen: false).logout();
+      if (!mounted) return;
+      Navigator.pushNamedAndRemoveUntil(context, '/login', (r) => false);
+    } finally {
+      if (mounted) setState(() => _isLoggingOut = false);
+    }
   }
 
   Widget _iconButton(IconData icon, {VoidCallback? onTap, Color? color, String? semanticLabel}) {
@@ -1025,7 +1019,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                   label: 'Cancel',
                   background: FxColors.errorContainer.withOpacity(0.1),
                   foreground: FxColors.error,
-                  onPressed: () => _showCancelDialog(b),
+                  onPressed: _isCancelling ? null : () => _showCancelDialog(b),
                 ),
               ],
             ),
@@ -1037,7 +1031,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
               label: 'Rate this ride',
               background: FxColors.tertiaryContainer.withOpacity(0.25),
               foreground: FxColors.tertiary,
-              onPressed: () => _openReview(b),
+              onPressed: _isOpeningReview ? null : () => _openReview(b),
             ),
           ],
         ],
@@ -1208,10 +1202,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
 
   bool _canActOn(String status) {
     final s = status.toLowerCase();
-    return s == 'request' || s == 'scheduled';
+    return s == 'request';
   }
 
   void _showCancelDialog(Booking b) {
+    if (_isCancelling) return;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1228,21 +1223,19 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
             onPressed: () async {
               Navigator.pop(ctx);
               if (b.id == null) return;
-              final r = await Provider.of<BookingProvider>(context, listen: false)
-                  .cancelBooking(b.id!);
-              if (!mounted) return;
-              if (r['success']) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Ride cancelled')),
-                );
-                _refreshBookings();
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(r['error'] ?? 'Cancellation failed'),
-                    backgroundColor: FxColors.error,
-                  ),
-                );
+              setState(() => _isCancelling = true);
+              try {
+                final r = await Provider.of<BookingProvider>(context, listen: false)
+                    .cancelBooking(b.id!);
+                if (!mounted) return;
+                if (r['success']) {
+                  FxSnackbar.showSuccess(context, 'Ride cancelled');
+                  _refreshBookings();
+                } else {
+                  FxSnackbar.showError(context, r['error'] ?? 'Cancellation failed');
+                }
+              } finally {
+                if (mounted) setState(() => _isCancelling = false);
               }
             },
             child: const Text('Yes, cancel'),
@@ -1253,119 +1246,122 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   }
 
   Future<void> _openReview(Booking b) async {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator(color: FxColors.primary)),
-    );
-    final result = await ReviewService().getBookingReview(b.id!);
-    if (!mounted) return;
-    Navigator.pop(context);
-    if (result['success']) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ReviewScreen(bookingId: b.id!, existingReview: result['data']),
-        ),
+    if (_isOpeningReview) return;
+    setState(() => _isOpeningReview = true);
+    try {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const Center(child: CircularProgressIndicator(color: FxColors.primary)),
       );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result['error'] ?? 'Error fetching review')),
-      );
+      final result = await ReviewService().getBookingReview(b.id!);
+      if (!mounted) return;
+      Navigator.pop(context);
+      if (result['success']) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ReviewScreen(bookingId: b.id!, existingReview: result['data']),
+          ),
+        );
+      } else {
+        FxSnackbar.showError(context, result['error'] ?? 'Error fetching review');
+      }
+    } finally {
+      if (mounted) setState(() => _isOpeningReview = false);
     }
   }
 
   Future<void> _triggerSOS() async {
-    final provider = Provider.of<BookingProvider>(context, listen: false);
-    final bookings = List<Booking>.from(provider.homeBookings);
-    Booking? active;
-    final potential = bookings.where((b) {
-      final s = b.status?.toLowerCase();
-      return s == 'ongoing' ||
-          (s == 'scheduled' && b.routeDetails?['driver_details']?['driver_id'] != null);
-    }).toList();
-    if (potential.isNotEmpty) {
-      potential.sort((a, b) {
-        if (a.status == 'Ongoing' && b.status != 'Ongoing') return -1;
-        if (b.status == 'Ongoing' && a.status != 'Ongoing') return 1;
-        return (a.shiftTime ?? a.pickupTime ?? '').compareTo(b.shiftTime ?? b.pickupTime ?? '');
-      });
-      active = potential.first;
-    }
+    if (_isSendingSOS) return;
+    setState(() => _isSendingSOS = true);
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            const Icon(Icons.warning_amber_rounded, color: FxColors.error),
-            const SizedBox(width: 8),
-            Text('Trigger SOS?', style: FxText.headlineSm(color: FxColors.error)),
-          ],
-        ),
-        content: Text(
-          'This sends your location to the transport team immediately.',
-          style: FxText.body(),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: FxColors.error,
-              foregroundColor: FxColors.onError,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('TRIGGER SOS'),
-          ),
-        ],
-      ),
-    );
+    try {
+      final provider = Provider.of<BookingProvider>(context, listen: false);
+      final bookings = List<Booking>.from(provider.homeBookings);
+      Booking? active;
+      final potential = bookings.where((b) {
+        final s = b.status?.toLowerCase();
+        return s == 'ongoing' ||
+            (s == 'scheduled' && b.routeDetails?['driver_details']?['driver_id'] != null);
+      }).toList();
+      if (potential.isNotEmpty) {
+        potential.sort((a, b) {
+          if (a.status == 'Ongoing' && b.status != 'Ongoing') return -1;
+          if (b.status == 'Ongoing' && a.status != 'Ongoing') return 1;
+          return (a.shiftTime ?? a.pickupTime ?? '').compareTo(b.shiftTime ?? b.pickupTime ?? '');
+        });
+        active = potential.first;
+      }
 
-    if (confirmed != true || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Triggering SOS...'), duration: Duration(seconds: 1)),
-    );
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final result = await auth.triggerGenericSOS(bookingId: active?.id);
-    if (!mounted) return;
-    if (result['success']) {
-      // Try to extract alertId so we can push to SOSDetailsScreen
-      final alertId = result['data']?['data']?['alert_id'] ?? result['data']?['alert_id'];
-      showDialog(
+      final confirmed = await showDialog<bool>(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (ctx) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Icon(Icons.check_circle_rounded, color: Color(0xFF00B894), size: 56),
+          title: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: FxColors.error),
+              const SizedBox(width: 8),
+              Text('Trigger SOS?', style: FxText.headlineSm(color: FxColors.error)),
+            ],
+          ),
           content: Text(
-            'SOS alert sent. Help is on the way.',
-            textAlign: TextAlign.center,
+            'This sends your location to the transport team immediately.',
             style: FxText.body(),
           ),
           actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                if (alertId != null) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => SOSDetailsScreen(alertId: alertId)),
-                  );
-                }
-              },
-              child: const Text('OK'),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: FxColors.error,
+                foregroundColor: FxColors.onError,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('TRIGGER SOS'),
             ),
           ],
         ),
       );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed: ${result['error'] ?? 'Unknown'}'),
-          backgroundColor: FxColors.error,
-        ),
-      );
+
+      if (confirmed != true || !mounted) return;
+      FxSnackbar.showInfo(context, 'Triggering SOS...');
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      final result = await auth.triggerGenericSOS(bookingId: active?.id);
+      if (!mounted) return;
+      if (result['success']) {
+        final alertId = result['data']?['data']?['alert_id'] ?? result['data']?['alert_id'];
+        showDialog(
+          context: context,
+          builder: (_) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Icon(Icons.check_circle_rounded, color: Color(0xFF00B894), size: 56),
+            content: Text(
+              'SOS alert sent. Help is on the way.',
+              textAlign: TextAlign.center,
+              style: FxText.body(),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  if (alertId != null) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => SOSDetailsScreen(alertId: alertId)),
+                    );
+                  }
+                },
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        FxSnackbar.showError(context, 'Failed: ${result['error'] ?? 'Unknown'}');
+      }
+    } finally {
+      if (mounted) setState(() => _isSendingSOS = false);
     }
   }
 }

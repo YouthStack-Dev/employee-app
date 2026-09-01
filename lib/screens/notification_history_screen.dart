@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../constants/app_theme.dart';
 import '../providers/notification_provider.dart';
 import '../widgets/fx_widgets.dart';
+import '../widgets/connectivity_widgets.dart';
 import '../widgets/skeletons.dart';
 
 class NotificationHistoryScreen extends StatefulWidget {
@@ -13,6 +14,8 @@ class NotificationHistoryScreen extends StatefulWidget {
 }
 
 class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
+  bool _isClearing = false;
+
   @override
   void initState() {
     super.initState();
@@ -22,15 +25,21 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
   }
 
   void _clearAll() async {
-    final provider = Provider.of<NotificationProvider>(context, listen: false);
-    final success = await provider.clearAllNotifications();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(success ? 'Notifications cleared' : 'Failed to clear notifications'),
-          backgroundColor: success ? FxColors.primary : FxColors.error,
-        ),
-      );
+    if (_isClearing) return;
+    setState(() => _isClearing = true);
+
+    try {
+      final provider = Provider.of<NotificationProvider>(context, listen: false);
+      final success = await provider.clearAllNotifications();
+      if (mounted) {
+        if (success) {
+          FxSnackbar.showSuccess(context, 'Notifications cleared');
+        } else {
+          FxSnackbar.showError(context, 'Failed to clear notifications');
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _isClearing = false);
     }
   }
 
@@ -111,8 +120,14 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
           Expanded(child: Text('Notifications', style: FxText.headlineLg())),
           if (provider.notifications.isNotEmpty)
             TextButton(
-              onPressed: _clearAll,
-              child: Text('Clear All', style: FxText.titleSm(color: FxColors.error)),
+              onPressed: _isClearing ? null : _clearAll,
+              child: _isClearing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: FxColors.error),
+                    )
+                  : Text('Clear All', style: FxText.titleSm(color: FxColors.error)),
             ),
         ],
       ),

@@ -7,6 +7,9 @@ import '../models/shift_model.dart';
 import '../services/booking_service.dart';
 import '../services/weekoff_service.dart';
 import '../constants/app_theme.dart';
+import '../providers/time_format_provider.dart';
+import '../widgets/connectivity_widgets.dart';
+import '../utils/time_format.dart';
 import 'date_picker_screen.dart';
 import 'select_shift_screen.dart';
 
@@ -262,19 +265,12 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
   Future<void> _handleCreate() async {
     if (!_isValid) return;
     if (_tenantId == null || _employeeId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Session invalid, please login again.'), backgroundColor: FxColors.error),
-      );
+      FxSnackbar.showError(context, 'Session invalid, please login again.');
       return;
     }
     final workingDates = _travelDates.where((d) => !_isWeekoff(d)).toList();
     if (workingDates.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$_dateLabel — no valid working days selected.'),
-          backgroundColor: FxColors.error,
-        ),
-      );
+      FxSnackbar.showError(context, '$_dateLabel — no valid working days selected.');
       return;
     }
 
@@ -282,13 +278,8 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
       for (final d in workingDates) {
         final ld = d.add(const Duration(days: 1));
         if (_isWeekoff(ld)) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                '${_formatTravelDate(ld)} is a weekoff. Next-day logout can\'t be booked for ${_formatTravelDate(d)}.',
-              ),
-              backgroundColor: FxColors.error,
-            ),
+          FxSnackbar.showError(context,
+            '${_formatTravelDate(ld)} is a weekoff. Next-day logout can\'t be booked for ${_formatTravelDate(d)}.',
           );
           return;
         }
@@ -314,20 +305,11 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
     setState(() => _isCreating = false);
 
     if (result['success'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result['message'] ?? 'Schedule created successfully'),
-          backgroundColor: _royalBlue,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      );
+      FxSnackbar.showSuccess(context, result['message'] ?? 'Schedule created successfully');
       Navigator.pushNamedAndRemoveUntil(context, '/schedules', (route) => false);
     } else {
       setState(() => _error = result['error']);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_error ?? 'Failed to create schedule'), backgroundColor: FxColors.error),
-      );
+      FxSnackbar.showError(context, _error ?? 'Failed to create schedule');
     }
   }
 
@@ -696,9 +678,7 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
 
   String _formatTime(String? time) {
     if (time == null || time.isEmpty) return '';
-    final parts = time.split(':');
-    if (parts.length >= 2) return '${parts[0]}:${parts[1]}';
-    return time;
+    return formatTimeOfDay(time, is24Hour: context.watch<TimeFormatProvider>().is24Hour);
   }
 
   Widget _nextDayRow() {

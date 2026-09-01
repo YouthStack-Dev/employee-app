@@ -8,6 +8,7 @@ import '../providers/time_format_provider.dart';
 import '../utils/time_format.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
+import '../widgets/connectivity_widgets.dart';
 
 class ChatScreen extends StatefulWidget {
   final int bookingId;
@@ -26,6 +27,7 @@ class _ChatScreenState extends State<ChatScreen> {
   ChatProvider? _chatRef;
   AuthProvider? _authRef;
   bool _initStarted = false;
+  bool _isUpdatingLang = false;
 
   @override
   void initState() {
@@ -57,14 +59,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final ok = await chat.openChat(widget.bookingId);
     if (!mounted) return;
     if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(chat.error ?? 'Could not open chat'),
-          backgroundColor: FxColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
+      FxSnackbar.showError(context, chat.error ?? 'Could not open chat');
     }
     _scrollToEnd();
   }
@@ -101,18 +96,12 @@ class _ChatScreenState extends State<ChatScreen> {
     if (ok) {
       _scrollToEnd();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(chat.error ?? 'Failed to send'),
-          backgroundColor: FxColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
+      FxSnackbar.showError(context, chat.error ?? 'Failed to send');
     }
   }
 
   Future<void> _openLanguagePicker() async {
+    if (_isUpdatingLang) return;
     final chat = _chatRef;
     if (chat == null) return;
     await chat.ensureLanguages();
@@ -178,17 +167,15 @@ class _ChatScreenState extends State<ChatScreen> {
     );
     if (!mounted) return;
     if (selected != null && selected != current) {
-      final ok = await chat.updateLanguage(selected);
-      if (!mounted) return;
-      if (!ok) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(chat.error ?? 'Failed to switch language'),
-            backgroundColor: FxColors.error,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        );
+      setState(() => _isUpdatingLang = true);
+      try {
+        final ok = await chat.updateLanguage(selected);
+        if (!mounted) return;
+        if (!ok) {
+          FxSnackbar.showError(context, chat.error ?? 'Failed to switch language');
+        }
+      } finally {
+        if (mounted) setState(() => _isUpdatingLang = false);
       }
     }
   }
@@ -266,7 +253,7 @@ class _ChatScreenState extends State<ChatScreen> {
             shape: const CircleBorder(),
             child: InkWell(
               customBorder: const CircleBorder(),
-              onTap: chat.session == null ? null : _openLanguagePicker,
+              onTap: (chat.session == null || _isUpdatingLang) ? null : _openLanguagePicker,
               child: const Padding(
                 padding: EdgeInsets.all(10),
                 child: Icon(Icons.translate_rounded, color: FxColors.primary, size: 20),

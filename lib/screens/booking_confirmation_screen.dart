@@ -65,6 +65,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
   }
 
   Future<void> _handleSubmit() async {
+    if (_isLoading) return;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -104,6 +105,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
             employeeId: int.parse(employeeId),
             bookingDates: bookingDates,
             shiftId: widget.selectedShift.shiftId!,
+            logType: widget.selectedShift.logType,
         );
 
         if (result['success']) {

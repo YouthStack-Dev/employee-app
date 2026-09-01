@@ -10,6 +10,7 @@ import '../services/booking_service.dart';
 import '../services/shift_service.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
+import '../widgets/connectivity_widgets.dart';
 
 class EditBookingScreen extends StatefulWidget {
   final int bookingId;
@@ -89,12 +90,11 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
   }
 
   Future<void> _handleUpdate() async {
+    if (_isUpdating) return;
     if (_selectedShiftId == null) return;
     final isCancelled = _booking!['status'] == 'Cancelled';
     if (!isCancelled && _selectedShiftId == _booking!['shift_id']) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a different shift')),
-      );
+      FxSnackbar.showInfo(context, 'Please select a different shift');
       return;
     }
     final actionLabel = isCancelled ? 'Rebook' : 'Update';
@@ -138,20 +138,10 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
     if (!mounted) return;
     setState(() => _isUpdating = false);
     if (result['success']) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(isCancelled ? 'Booking rebooked' : 'Booking updated'),
-          backgroundColor: FxColors.primary,
-        ),
-      );
+      FxSnackbar.showSuccess(context, isCancelled ? 'Booking rebooked' : 'Booking updated');
       Navigator.pop(context, true);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result['error'] ?? 'Update failed'),
-          backgroundColor: FxColors.error,
-        ),
-      );
+      FxSnackbar.showError(context, result['error'] ?? 'Update failed');
     }
   }
 

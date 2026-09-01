@@ -9,6 +9,7 @@ class BookingProvider with ChangeNotifier {
   
   List<Booking> _homeBookings = [];
   List<Booking> _historyBookings = [];
+  int? _currentEmployeeId;
   
   bool _isLoading = false;
   String? _error;
@@ -65,6 +66,7 @@ class BookingProvider with ChangeNotifier {
   Future<void> fetchBookings(int employeeId, {String? startDate, String? endDate, BookingType type = BookingType.home}) async {
     _isLoading = true;
     _error = null;
+    _currentEmployeeId = employeeId;
     notifyListeners();
 
     print('🔵 PROVIDER: Calling fetchBookings for employeeId=$employeeId, type=$type');
@@ -86,6 +88,11 @@ class BookingProvider with ChangeNotifier {
              // Fallback if cast fails
              fetched = List<Booking>.from(rawData);
          }
+      }
+
+      // Filter to only show bookings belonging to the current employee
+      if (_currentEmployeeId != null) {
+        fetched = fetched.where((b) => b.employeeId == null || b.employeeId == _currentEmployeeId).toList();
       }
       
       print('🔵 PROVIDER: fetched ${fetched.length} bookings for type=$type');

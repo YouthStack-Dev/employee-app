@@ -7,6 +7,7 @@ import '../models/nodal_models.dart';
 import '../providers/nodal_provider.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
+import '../widgets/connectivity_widgets.dart';
 
 /// Nodal QR onboarding: scan the vehicle's RC-number QR (or type it) to mark
 /// yourself boarded at the nodal point.
@@ -116,14 +117,7 @@ class _NodalScanScreenState extends State<NodalScanScreen> {
     setState(() => _handling = false);
     await _resumeCamera();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(nodal.scanError ?? 'Onboarding failed'),
-        backgroundColor: FxColors.error,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+    FxSnackbar.showError(context, nodal.scanError ?? 'Onboarding failed');
   }
 
   Future<void> _showSuccess(NodalScanResult result) {

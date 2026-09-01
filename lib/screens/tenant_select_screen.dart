@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../constants/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/connectivity_widgets.dart';
 
 class TenantSelectScreen extends StatefulWidget {
   const TenantSelectScreen({super.key});
@@ -27,6 +28,7 @@ class _TenantSelectScreenState extends State<TenantSelectScreen> {
   }
 
   Future<void> _selectTenant(Map<String, dynamic> tenant) async {
+    if (_selectingTenantId != null) return;
     final id = tenant['tenant_id']?.toString();
     if (id == null) return;
 
@@ -40,14 +42,7 @@ class _TenantSelectScreenState extends State<TenantSelectScreen> {
     if (ok) {
       Navigator.pushNamedAndRemoveUntil(context, '/schedules', (route) => false);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(auth.error ?? 'Failed to select organization'),
-          backgroundColor: FxColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
+      FxSnackbar.showError(context, auth.error ?? 'Failed to select organization');
     }
   }
 

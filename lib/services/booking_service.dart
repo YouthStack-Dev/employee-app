@@ -140,16 +140,24 @@ class BookingService {
     required int employeeId,
     required List<String> bookingDates,
     required int shiftId,
+    String? logType,
   }) async {
     try {
+      final isLogin = (logType ?? 'IN').toUpperCase() == 'IN';
       final response = await _apiService.dio.post(
         ApiConstants.createBooking,
         data: {
           "tenant_id": tenantId,
           "employee_id": employeeId,
           "booking_dates": bookingDates,
-          "shift_id": shiftId,
-          "pickup_type": "regular",
+          "login": {
+            "enabled": isLogin,
+            "shift_id": shiftId,
+          },
+          "logout": {
+            "enabled": !isLogin,
+            "shift_id": shiftId,
+          },
         },
       );
 

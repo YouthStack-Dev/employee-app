@@ -12,6 +12,7 @@ import '../constants/app_colors.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
 import 'booking_success_screen.dart';
+import '../widgets/connectivity_widgets.dart';
 
 class SelectShiftScreen extends StatefulWidget {
   final Map<String, dynamic> bookingData;
@@ -133,6 +134,7 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
 
   /// Books the selected shift immediately, skipping the confirmation page.
   Future<void> _bookDirectly() async {
+    if (_isSubmitting) return;
     final shift = _selectedShift;
     if (shift == null) return;
 
@@ -191,6 +193,7 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
         employeeId: int.parse(employeeId),
         bookingDates: bookingDates,
         shiftId: shift.shiftId!,
+        logType: shift.logType,
       );
 
       if (!mounted) return;
@@ -226,7 +229,7 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: Colors.red));
+    FxSnackbar.showError(context, message);
   }
 
   @override

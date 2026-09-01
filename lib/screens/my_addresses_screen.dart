@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../constants/app_theme.dart';
 import '../providers/auth_provider.dart';
 import 'address_map_screen.dart';
+import '../widgets/connectivity_widgets.dart';
 
 class MyAddressesScreen extends StatelessWidget {
   const MyAddressesScreen({super.key});
@@ -19,13 +20,7 @@ class MyAddressesScreen extends StatelessWidget {
 
     void viewOnMap() {
       if (!hasCoords) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No location saved for this address.'),
-            backgroundColor: FxColors.primary,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        FxSnackbar.showInfo(context, 'No location saved for this address.');
         return;
       }
       Navigator.push(

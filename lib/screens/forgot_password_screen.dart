@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../constants/app_theme.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/fx_widgets.dart';
+import '../widgets/connectivity_widgets.dart';
 
 /// Three-step employee password reset:
 ///   1. request OTP   POST /api/v1/app/auth/employee/forgot-password {tenant_id, email}
@@ -59,14 +60,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   void _toast(String msg, {bool error = true}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: error ? FxColors.error : FxColors.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+    if (error) {
+      FxSnackbar.showError(context, msg);
+    } else {
+      FxSnackbar.showSuccess(context, msg);
+    }
   }
 
   bool get _emailValid =>
@@ -77,6 +75,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Future<void> _requestOtp() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.isLoading) return;
+
     final tenant = _tenantController.text.trim();
     final email = _emailController.text.trim();
     if (tenant.isEmpty) return _toast('Enter your Tenant ID');
@@ -93,6 +93,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Future<void> _verifyOtp() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.isLoading) return;
+
     final otp = _otpController.text.trim();
     if (otp.length != 6) return _toast('Enter the 6-digit OTP');
     final ok = await auth.verifyForgotPassword(
@@ -110,6 +112,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Future<void> _setPassword() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.isLoading) return;
+
     if (!_newPwValid) {
       return _toast('Password must meet all the requirements below');
     }
