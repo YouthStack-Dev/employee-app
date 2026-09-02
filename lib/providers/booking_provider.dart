@@ -11,38 +11,37 @@ class BookingProvider with ChangeNotifier {
   List<Booking> _historyBookings = [];
   int? _currentEmployeeId;
   
-  bool _isLoading = false;
+  bool _isLoadingHome = false;
+  bool _isLoadingHistory = false;
   String? _error;
 
   List<Booking> get homeBookings => _homeBookings;
   List<Booking> get historyBookings => _historyBookings;
-  
-  // Backward compatibility getter if needed, but better to force usage of specific lists
-  // List<Booking> get bookings => _homeBookings; 
 
-  bool get isLoading => _isLoading;
+  bool get isLoading => _isLoadingHome || _isLoadingHistory;
+  bool get isLoadingHome => _isLoadingHome;
+  bool get isLoadingHistory => _isLoadingHistory;
   String? get error => _error;
 
   Future<Map<String, dynamic>> cancelBooking(int bookingId, {String? reason}) async {
-    _isLoading = true;
+    _isLoadingHome = true;
     notifyListeners();
 
     try {
       final result = await _bookingService.cancelBooking(bookingId, reason: reason);
 
       if (result['success']) {
-        // Update status locally instead of removing, as per user request
         _updateBookingStatusLocally(bookingId, 'Cancelled');
         _error = null;
       } else {
         _error = result['error'];
       }
       
-      _isLoading = false;
+      _isLoadingHome = false;
       notifyListeners();
       return result;
     } catch (e) {
-      _isLoading = false;
+      _isLoadingHome = false;
       _error = 'Unexpected error: $e';
       notifyListeners();
       return {'success': false, 'error': _error};
@@ -50,7 +49,6 @@ class BookingProvider with ChangeNotifier {
   }
 
   void _updateBookingStatusLocally(int id, String newStatus) {
-    // Helper to update status in both lists if present
     for (int i = 0; i < _homeBookings.length; i++) {
       if (_homeBookings[i].id == id) {
         _homeBookings[i] = _homeBookings[i].copyWith(status: newStatus);
@@ -64,54 +62,52 @@ class BookingProvider with ChangeNotifier {
   }
   
   Future<void> fetchBookings(int employeeId, {String? startDate, String? endDate, BookingType type = BookingType.home}) async {
-    _isLoading = true;
+    if (type == BookingType.home) {
+      _isLoadingHome = true;
+    } else {
+      _isLoadingHistory = true;
+    }
     _error = null;
     _currentEmployeeId = employeeId;
     notifyListeners();
 
-    print('🔵 PROVIDER: Calling fetchBookings for employeeId=$employeeId, type=$type');
-    final result = await _bookingService.fetchBookings(employeeId: employeeId, startDate: startDate, endDate: endDate);
+    try {
+      final result = await _bookingService.fetchBookings(employeeId: employeeId, startDate: startDate, endDate: endDate);
+      
+      if (result['success']) {
+        final rawData = result['data'];
+        List<Booking> fetched = [];
+        
+        if (rawData is List) {
+           try {
+               fetched = rawData.cast<Booking>();
+           } catch (e) {
+               fetched = List<Booking>.from(rawData);
+           }
+        }
 
-    _isLoading = false;
-    print('🔵 PROVIDER: Result success=${result['success']}, error=${result['error']}');
-    
-    if (result['success']) {
-      final rawData = result['data'];
-      print('🔵 PROVIDER: rawData type=${rawData.runtimeType}, length=${rawData is List ? rawData.length : 'N/A'}');
-      List<Booking> fetched = [];
-      
-      if (rawData is List) {
-         try {
-             fetched = rawData.cast<Booking>();
-         } catch (e) {
-             print('🔵 PROVIDER: cast<Booking> failed: $e, using List.from fallback');
-             // Fallback if cast fails
-             fetched = List<Booking>.from(rawData);
-         }
-      }
-
-      // Filter to only show bookings belonging to the current employee
-      if (_currentEmployeeId != null) {
-        fetched = fetched.where((b) => b.employeeId == null || b.employeeId == _currentEmployeeId).toList();
-      }
-      
-      print('🔵 PROVIDER: fetched ${fetched.length} bookings for type=$type');
-      if (fetched.isNotEmpty) {
-        print('🔵 PROVIDER: First booking id=${fetched[0].id}, status=${fetched[0].status}, date=${fetched[0].date}');
-      }
-      
-      if (type == BookingType.home) {
-        _homeBookings = fetched;
-        print('🔵 PROVIDER: Set _homeBookings, now has ${_homeBookings.length} items');
+        if (_currentEmployeeId != null) {
+          fetched = fetched.where((b) => b.employeeId == null || b.employeeId == _currentEmployeeId).toList();
+        }
+        
+        if (type == BookingType.home) {
+          _homeBookings = fetched;
+        } else {
+          _historyBookings = fetched;
+        }
+        _error = null;
       } else {
-        _historyBookings = fetched;
-        print('🔵 PROVIDER: Set _historyBookings, now has ${_historyBookings.length} items');
+        _error = result['error'];
       }
-      _error = null;
-    } else {
-      _error = result['error'];
-      print('🔵 PROVIDER: ERROR = $_error');
+    } catch (e) {
+      _error = 'Failed to load bookings. Please try again.';
+    } finally {
+      if (type == BookingType.home) {
+        _isLoadingHome = false;
+      } else {
+        _isLoadingHistory = false;
+      }
+      notifyListeners();
     }
-    notifyListeners();
   }
 }

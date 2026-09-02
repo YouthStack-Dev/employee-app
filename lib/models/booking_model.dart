@@ -1,3 +1,5 @@
+import 'co_traveler.dart';
+
 class Booking {
   final int? id;
   final int? employeeId;
@@ -19,6 +21,7 @@ class Booking {
   final String? deboardingOtp;
   final String? escortOtp;
   final String? shiftTime;
+  final List<CoTraveler>? coTravelers;
 
   Booking({
     this.id,
@@ -41,6 +44,7 @@ class Booking {
     this.deboardingOtp,
     this.escortOtp,
     this.shiftTime,
+    this.coTravelers,
   });
 
   factory Booking.fromJson(Map<String, dynamic> json) {
@@ -67,7 +71,19 @@ class Booking {
       deboardingOtp: json['deboarding_otp']?.toString(),
       escortOtp: json['escort_otp']?.toString(),
       shiftTime: json['shift_time']?.toString(),
+      coTravelers: _parseCoTravelers(json),
     );
+  }
+
+  static List<CoTraveler>? _parseCoTravelers(Map<String, dynamic> json) {
+    final routeDetails = json['route_details'] ?? json['route'];
+    if (routeDetails is! Map) return null;
+    final coTravelersRaw = routeDetails['co_travelers'];
+    if (coTravelersRaw is! List) return null;
+    return coTravelersRaw
+        .whereType<Map<String, dynamic>>()
+        .map(CoTraveler.fromJson)
+        .toList();
   }
   Booking copyWith({
     int? id,
@@ -90,6 +106,7 @@ class Booking {
     String? deboardingOtp,
     String? escortOtp,
     String? shiftTime,
+    List<CoTraveler>? coTravelers,
   }) {
     return Booking(
       id: id ?? this.id,
@@ -112,6 +129,7 @@ class Booking {
       deboardingOtp: deboardingOtp ?? this.deboardingOtp,
       escortOtp: escortOtp ?? this.escortOtp,
       shiftTime: shiftTime ?? this.shiftTime,
+      coTravelers: coTravelers ?? this.coTravelers,
     );
   }
 }

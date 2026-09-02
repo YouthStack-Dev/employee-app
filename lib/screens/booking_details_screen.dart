@@ -6,9 +6,11 @@ import 'package:flutter_polyline_points/flutter_polyline_points.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../constants/app_theme.dart';
 import '../models/booking_model.dart';
+import '../models/co_traveler.dart';
 import '../models/review_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/time_format_provider.dart';
+import '../services/api_service.dart';
 import '../services/booking_service.dart';
 import '../services/review_service.dart';
 import '../utils/time_format.dart';
@@ -42,6 +44,11 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
   bool _isLoading = true;
   bool _isCancelling = false;
   String? _error;
+  CoTravelerConfig _coTravelerConfig = const CoTravelerConfig(
+    showCoTravelers: false,
+    visibilityScope: 'name_only',
+    optOutAllowed: false,
+  );
 
   String _formatTime(String? time) {
     if (time == null || time.isEmpty) return '--:--';
@@ -53,7 +60,15 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
   @override
   void initState() {
     super.initState();
+    _loadCoTravelerConfig();
     _fetchBookingDetails();
+  }
+
+  Future<void> _loadCoTravelerConfig() async {
+    final config = await CoTravelerConfig.load();
+    if (mounted) {
+      setState(() => _coTravelerConfig = config);
+    }
   }
 
   Future<void> _fetchBookingDetails() async {
@@ -386,6 +401,12 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                 const SizedBox(height: 16),
                 _otpCard(b),
               ],
+              if (_coTravelerConfig.showCoTravelers &&
+                  b.coTravelers != null &&
+                  b.coTravelers!.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                _coTravelersCard(b),
+              ],
               const SizedBox(height: 16),
               _actionsGrid(b, canCancel: canCancel, canEdit: canEdit),
             ]),
@@ -628,6 +649,90 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
             value,
             style: FxText.headlineLg(color: FxColors.onPrimaryContainer),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _coTravelersCard(Booking b) {
+    final coTravelers = b.coTravelers!;
+    final scope = _coTravelerConfig.visibilityScope;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0F8F0),
+        borderRadius: FxRadii.card,
+        border: Border.all(color: FxColors.primary.withOpacity(0.15)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Co-Travelers',
+                style: FxText.headlineSm(color: FxColors.onPrimaryContainer),
+              ),
+              FxPill(
+                text: '${coTravelers.length}',
+                color: FxColors.primary,
+                background: FxColors.primary.withOpacity(0.1),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ...coTravelers.map((ct) => _coTravelerTile(ct, scope)),
+        ],
+      ),
+    );
+  }
+
+  Widget _coTravelerTile(CoTraveler ct, String scope) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: ct.isFemale
+                  ? const Color(0xFFFCE4EC)
+                  : const Color(0xFFE3F2FD),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              ct.isFemale ? Icons.female : Icons.male,
+              color: ct.isFemale ? const Color(0xFFE91E63) : const Color(0xFF1976D2),
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ct.name ?? 'Unknown',
+                  style: FxText.titleSm(),
+                ),
+                if (scope == 'name_photo' || scope == 'name_photo_location')
+                  Text(
+                    ct.gender ?? '',
+                    style: FxText.bodySm(color: FxColors.onSurfaceVariant),
+                  ),
+              ],
+            ),
+          ),
+          if (scope == 'name_photo_location' && ct.location != null)
+            Expanded(
+              child: Text(
+                ct.location!,
+                style: FxText.bodySm(color: FxColors.onSurfaceVariant),
+                textAlign: TextAlign.end,
+              ),
+            ),
         ],
       ),
     );

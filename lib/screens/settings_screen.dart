@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../constants/app_theme.dart';
 import '../providers/time_format_provider.dart';
+import '../widgets/connectivity_widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -35,17 +36,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final is24 = context.read<TimeFormatProvider>().is24Hour;
       await context.read<TimeFormatProvider>().setFormat(is24Hour: is24);
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: const Text('Settings saved'),
-            backgroundColor: _royalBlue,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(milliseconds: 1200),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-        );
+      FxSnackbar.showSuccess(context, 'Settings saved');
       await Future.delayed(const Duration(milliseconds: 1200));
       if (mounted) Navigator.pop(context);
     } finally {

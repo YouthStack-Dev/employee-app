@@ -25,6 +25,44 @@ Future<void> persistAppConfig(Map container) async {
   }
 }
 
+/// Helper to read co-traveler settings from the stored tenant_config.
+class CoTravelerConfig {
+  final bool showCoTravelers;
+  final String visibilityScope; // "name_only" | "name_photo" | "name_photo_location"
+  final bool optOutAllowed;
+
+  const CoTravelerConfig({
+    required this.showCoTravelers,
+    required this.visibilityScope,
+    required this.optOutAllowed,
+  });
+
+  static const _defaults = CoTravelerConfig(
+    showCoTravelers: false,
+    visibilityScope: 'name_only',
+    optOutAllowed: false,
+  );
+
+  /// Reads co-traveler config from SharedPreferences tenant_config.
+  /// Returns defaults if not present or malformed.
+  static Future<CoTravelerConfig> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('tenant_config');
+    if (raw == null) return _defaults;
+    try {
+      final map = jsonDecode(raw);
+      if (map is! Map) return _defaults;
+      return CoTravelerConfig(
+        showCoTravelers: map['show_co_travelers'] == true,
+        visibilityScope: (map['co_traveler_visibility_scope'] ?? 'name_only').toString(),
+        optOutAllowed: map['co_traveler_opt_out_allowed'] == true,
+      );
+    } catch (_) {
+      return _defaults;
+    }
+  }
+}
+
 /// User-friendly error messages based on DioException type.
 class ApiError {
   static String getUserMessage(DioException e) {

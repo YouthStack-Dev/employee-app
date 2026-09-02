@@ -8,6 +8,7 @@ import '../providers/announcement_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
 import '../providers/time_format_provider.dart';
+import '../services/api_service.dart';
 import '../services/review_service.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/connectivity_widgets.dart';
@@ -47,14 +48,27 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   bool _isOpeningReview = false;
   DateTime _selectedHistoryDate = DateTime.now();
   List<Map<String, dynamic>> _switchableTenants = [];
+  CoTravelerConfig _coTravelerConfig = const CoTravelerConfig(
+    showCoTravelers: false,
+    visibilityScope: 'name_only',
+    optOutAllowed: false,
+  );
 
   @override
   void initState() {
     super.initState();
+    _loadCoTravelerConfig();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshBookings();
       _loadSwitchableTenants();
     });
+  }
+
+  Future<void> _loadCoTravelerConfig() async {
+    final config = await CoTravelerConfig.load();
+    if (mounted) {
+      setState(() => _coTravelerConfig = config);
+    }
   }
 
   Future<void> _loadSwitchableTenants() async {
@@ -256,7 +270,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    if (provider.isLoading && inWindow.isEmpty)
+                    if (provider.isLoadingHome && inWindow.isEmpty)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
                         child: Column(
@@ -273,7 +287,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                           padding: const EdgeInsets.only(bottom: 16),
                           child: _scheduledRideCard(b, isHistory: false),
                         )),
-                    if (today.isEmpty && activeRide == null && !provider.isLoading)
+                    if (today.isEmpty && activeRide == null && !provider.isLoadingHome)
                       _emptyState(Icons.directions_car_outlined, 'No rides scheduled for today'),
                     const SizedBox(height: 12),
                     if (laterCount > 0)
@@ -423,16 +437,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   Future<void> _openTracking() async {
     final active = _findActiveRide();
     if (active == null || active.id == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('No active ride to track right now',
-              style: FxText.body(color: FxColors.onPrimary)),
-          backgroundColor: FxColors.onSurfaceVariant,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 90),
-        ),
-      );
+      FxSnackbar.showInfo(context, 'No active ride to track right now');
       return;
     }
     final tenantId = await _resolveTenantId(active);
@@ -929,6 +934,30 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     ),
                   ],
                 ),
+                if (_coTravelerConfig.showCoTravelers &&
+                    b.coTravelers != null &&
+                    b.coTravelers!.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: FxColors.surfaceContainer,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(Icons.people_rounded,
+                            color: FxColors.onSurfaceVariant, size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        '${b.coTravelers!.length} co-traveler${b.coTravelers!.length == 1 ? '' : 's'}',
+                        style: FxText.titleSm(),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -1084,7 +1113,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  if (provider.isLoading)
+                  if (provider.isLoadingHistory)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
                       child: Column(
