@@ -64,6 +64,10 @@ class _DatePickerScreenState extends State<DatePickerScreen> {
   }
 
   Future<void> _loadWeekoffConfig() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     final result = await _weekoffService.getWeekoffConfig();
     if (!mounted) return;
     setState(() {
@@ -158,9 +162,25 @@ class _DatePickerScreenState extends State<DatePickerScreen> {
                                 color: FxColors.onError,
                                 borderRadius: BorderRadius.circular(16),
                               ),
-                              child: Text(
-                                _error!,
-                                style: FxText.body(color: FxColors.error),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.error_outline_rounded,
+                                      color: FxColors.error, size: 20),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      '${_error!} Weekoff days may not be marked.',
+                                      style: FxText.body(color: FxColors.error),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: _loadWeekoffConfig,
+                                    child: const Text('Retry',
+                                        style: TextStyle(
+                                            color: FxColors.error,
+                                            fontWeight: FontWeight.w700)),
+                                  ),
+                                ],
                               ),
                             ),
                             const SizedBox(height: 16),
@@ -203,21 +223,24 @@ class _DatePickerScreenState extends State<DatePickerScreen> {
   }
 
   String _summaryText() {
+    if (_selectionMode == 'range') {
+      if (_startDate == null) {
+        return 'Choose a start and end date for the range.';
+      }
+      if (_endDate == null) {
+        return 'From ${_formatShort(_startDate!)} – now pick an end date.';
+      }
+      final count = _workingDates().length;
+      return '${_formatShort(_startDate!)} – ${_formatShort(_endDate!)} · $count day${count == 1 ? '' : 's'}';
+    }
     final working = _workingDates();
     if (working.isEmpty) {
-      return _selectionMode == 'single'
-          ? 'Tap dates to pick specific travel days.'
-          : 'Choose a start and end date for the range.';
+      return 'Tap dates to pick specific travel days.';
     }
-    final workingCount = _selectionMode == 'range'
-        ? working.length
-        : working.length;
-    final label = _selectionMode == 'range'
-        ? '${_formatShort(_startDate!)} – ${_formatShort(_endDate!)}'
-        : working.length == 1
-            ? _formatShort(working.first)
-            : working.map(_formatShort).join(', ');
-    return '$label · $workingCount day${workingCount == 1 ? '' : 's'}';
+    final label = working.length == 1
+        ? _formatShort(working.first)
+        : working.map(_formatShort).join(', ');
+    return '$label · ${working.length} day${working.length == 1 ? '' : 's'}';
   }
 
   Widget _header() {

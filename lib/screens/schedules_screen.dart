@@ -90,7 +90,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     }
   }
 
-  void _refreshBookings() {
+  Future<void> _refreshBookings() async {
     final user = Provider.of<AuthProvider>(context, listen: false).user;
     if (user?.employeeId == null) return;
     Provider.of<AnnouncementProvider>(context, listen: false).fetchInbox(refresh: true);
@@ -98,7 +98,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     final start = now.subtract(const Duration(days: 1));
     final end = start.add(const Duration(days: 8));
     final fmt = DateFormat('yyyy-MM-dd');
-    Provider.of<BookingProvider>(context, listen: false).fetchBookings(
+    return Provider.of<BookingProvider>(context, listen: false).fetchBookings(
       user!.employeeId!,
       startDate: fmt.format(start),
       endDate: fmt.format(end),
@@ -106,11 +106,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     );
   }
 
-  void _fetchHistoryBookings(DateTime date) {
+  Future<void> _fetchHistoryBookings(DateTime date) {
     final user = Provider.of<AuthProvider>(context, listen: false).user;
-    if (user?.employeeId == null) return;
+    if (user?.employeeId == null) return Future.value();
     final fmt = DateFormat('yyyy-MM-dd');
-    Provider.of<BookingProvider>(context, listen: false).fetchBookings(
+    return Provider.of<BookingProvider>(context, listen: false).fetchBookings(
       user!.employeeId!,
       startDate: fmt.format(date),
       endDate: fmt.format(date),
@@ -245,7 +245,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
 
         return RefreshIndicator(
           color: FxColors.primary,
-          onRefresh: () async => _refreshBookings(),
+          onRefresh: () => _refreshBookings(),
           child: CustomScrollView(
             slivers: [
               SliverToBoxAdapter(child: _buildAppHeader()),
@@ -256,10 +256,14 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     FxSegmented(
                       labels: const ['Upcoming Rides', 'Past Rides'],
                       selectedIndex: _segmentIndex,
-                      onChanged: (i) => setState(() {
-                        _segmentIndex = i;
-                        if (i == 1) _fetchHistoryBookings(_selectedHistoryDate);
-                      }),
+                      onChanged: (i) {
+                        setState(() {
+                          _segmentIndex = i;
+                        });
+                        if (i == 1 && !provider.isLoadingHistory) {
+                          _fetchHistoryBookings(_selectedHistoryDate);
+                        }
+                      },
                     ),
                     const SizedBox(height: 28),
                     Row(
@@ -281,13 +285,22 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                           ],
                         ),
                       ),
+                    if (!provider.isLoadingHome && provider.homeError != null && inWindow.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: FxErrorView(
+                          title: 'Couldn\'t load rides',
+                          message: provider.homeError!,
+                          onRetry: () => _refreshBookings(),
+                        ),
+                      ),
                     if (activeRide != null) _activeRideCard(activeRide),
                     if (activeRide != null) const SizedBox(height: 16),
                     ...today.map((b) => Padding(
                           padding: const EdgeInsets.only(bottom: 16),
                           child: _scheduledRideCard(b, isHistory: false),
                         )),
-                    if (today.isEmpty && activeRide == null && !provider.isLoadingHome)
+                    if (today.isEmpty && activeRide == null && !provider.isLoadingHome && provider.homeError == null)
                       _emptyState(Icons.directions_car_outlined, 'No rides scheduled for today'),
                     const SizedBox(height: 12),
                     if (laterCount > 0)
@@ -741,6 +754,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       await Provider.of<AuthProvider>(context, listen: false).logout();
       if (!mounted) return;
       Navigator.pushNamedAndRemoveUntil(context, '/login', (r) => false);
+    } catch (e) {
+      if (mounted) {
+        FxSnackbar.showError(context, 'Logout failed. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _isLoggingOut = false);
     }
@@ -1084,58 +1101,58 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           ..sort((a, b) => (b.shiftTime ?? b.pickupTime ?? '')
               .compareTo(a.shiftTime ?? a.pickupTime ?? ''));
 
-        return CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(child: _buildAppHeader()),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  FxSegmented(
-                    labels: const ['Upcoming Rides', 'Past Rides'],
-                    selectedIndex: _segmentIndex,
-                    onChanged: (i) => setState(() => _segmentIndex = i),
-                  ),
-                  const SizedBox(height: 24),
-                  _historyDateBar(),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FxSecondaryButton(
-                          icon: Icons.calendar_month_rounded,
-                          label: 'Bookings',
-                          background: FxColors.primary.withOpacity(0.1),
-                          foreground: FxColors.primary,
-                          onPressed: () {},
+        return RefreshIndicator(
+          color: FxColors.primary,
+          onRefresh: () => _fetchHistoryBookings(_selectedHistoryDate),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: _buildAppHeader()),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    FxSegmented(
+                      labels: const ['Upcoming Rides', 'Past Rides'],
+                      selectedIndex: _segmentIndex,
+                      onChanged: (i) => setState(() => _segmentIndex = i),
+                    ),
+                    const SizedBox(height: 24),
+                    _historyDateBar(),
+                    const SizedBox(height: 24),
+                    if (provider.isLoadingHistory)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Column(
+                          children: [
+                            SkeletonRideCard(),
+                            SkeletonRideCard(),
+                            SkeletonRideCard(),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  if (provider.isLoadingHistory)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Column(
-                        children: [
-                          SkeletonRideCard(),
-                          SkeletonRideCard(),
-                          SkeletonRideCard(),
-                        ],
-                      ),
-                    )
-                  else if (filtered.isEmpty)
-                    _emptyState(Icons.history_toggle_off,
-                        'No rides found for ${DateFormat('MMM d').format(_selectedHistoryDate)}')
-                  else
-                    ...filtered.map((b) => Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: _scheduledRideCard(b, isHistory: true),
-                        )),
-                ]),
+                      )
+                    else if (provider.historyError != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: FxErrorView(
+                          title: 'Couldn\'t load rides',
+                          message: provider.historyError!,
+                          onRetry: () => _fetchHistoryBookings(_selectedHistoryDate),
+                        ),
+                      )
+                    else if (filtered.isEmpty)
+                      _emptyState(Icons.history_toggle_off,
+                          'No rides found for ${DateFormat('MMM d').format(_selectedHistoryDate)}')
+                    else
+                      ...filtered.map((b) => Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: _scheduledRideCard(b, isHistory: true),
+                          )),
+                  ]),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -1166,7 +1183,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                 lastDate: DateTime.now(),
                 builder: (ctx, child) => Theme(
                   data: Theme.of(ctx).copyWith(
-                    colorScheme: const ColorScheme.light(primary: FxColors.primary),
+                    colorScheme: Theme.of(ctx).colorScheme.copyWith(
+                      primary: FxColors.primary,
+                      surface: FxColors.surfaceContainerLowest,
+                      onSurface: FxColors.onSurface,
+                    ),
                   ),
                   child: child!,
                 ),

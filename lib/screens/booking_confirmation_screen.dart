@@ -7,6 +7,7 @@ import '../providers/time_format_provider.dart';
 import '../utils/time_format.dart';
 import '../services/booking_service.dart';
 import '../constants/app_colors.dart';
+import '../constants/app_theme.dart';
 import 'booking_success_screen.dart';
 
 class BookingConfirmationScreen extends StatefulWidget {
@@ -152,8 +153,9 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
         }
 
     } catch (e) {
+        if (!mounted) return;
         setState(() {
-           _error = 'Booking failed: $e';
+           _error = 'Booking failed. Please try again.';
            _isLoading = false;
         });
     }
@@ -165,7 +167,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
     final shift = widget.selectedShift;
     
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: FxColors.background,
       appBar: AppBar(
         title: const Text('Confirm Booking', style: TextStyle(color: Colors.white)),
         backgroundColor: AppColors.primary,

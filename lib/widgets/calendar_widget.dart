@@ -110,9 +110,18 @@ class _CalendarWidgetState extends State<CalendarWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+    return Container(
+      decoration: BoxDecoration(
+        color: FxColors.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(15),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -130,13 +139,22 @@ class _CalendarWidgetState extends State<CalendarWidget> {
     );
   }
 
+  bool get _canGoBack {
+    final now = DateTime.now();
+    return _currentDate.year > now.year ||
+        (_currentDate.year == now.year && _currentDate.month > now.month);
+  }
+
   Widget _buildHeader() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         IconButton(
-          onPressed: () => _changeMonth(-1),
-          icon: const Icon(Icons.arrow_back_ios, color: FxColors.primary),
+          onPressed: _canGoBack ? () => _changeMonth(-1) : null,
+          icon: Icon(
+            Icons.arrow_back_ios,
+            color: _canGoBack ? FxColors.primary : FxColors.outlineVariant,
+          ),
         ),
         Text(
           DateFormat('MMMM yyyy').format(_currentDate),

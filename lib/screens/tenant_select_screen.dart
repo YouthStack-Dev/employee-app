@@ -56,7 +56,16 @@ class _TenantSelectScreenState extends State<TenantSelectScreen> {
             _header(),
             Expanded(
               child: _tenants.isEmpty
-                  ? const Center(child: CircularProgressIndicator(color: _royalBlue))
+                  ? const Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.business_outlined, size: 48, color: FxColors.onSurfaceVariant),
+                          SizedBox(height: 12),
+                          Text('No organizations available', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    )
                   : SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
                       child: Column(

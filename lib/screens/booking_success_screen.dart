@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
+import '../constants/app_theme.dart';
 import 'schedules_screen.dart';
 
 class BookingSuccessScreen extends StatelessWidget {
@@ -19,7 +20,7 @@ class BookingSuccessScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA), // Light grey background
+      backgroundColor: FxColors.background,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -131,7 +132,7 @@ class BookingSuccessScreen extends StatelessWidget {
       bottomNavigationBar: Container(
         padding: const EdgeInsets.all(20),
         decoration: const BoxDecoration(
-          color: Color(0xFFF5F7FA),
+          color: FxColors.background,
         ),
         child: SafeArea(
           child: SizedBox(

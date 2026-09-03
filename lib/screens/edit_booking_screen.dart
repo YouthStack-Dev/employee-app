@@ -39,51 +39,59 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    final results = await Future.wait([
-      _bookingService.getBookingDetails(widget.bookingId),
-      _shiftService.fetchShifts(),
-    ]);
-    final bookingRes = results[0];
-    final shiftRes = results[1];
-    if (!mounted) return;
-    if (bookingRes['success'] && shiftRes['success']) {
-      final bookingObj = bookingRes['data'];
-      List<Shift> inShifts = (shiftRes['shifts']['in'] as List).cast<Shift>();
-      List<Shift> outShifts = (shiftRes['shifts']['out'] as List).cast<Shift>();
+    setState(() { _isLoading = true; _error = null; });
+    try {
+      final results = await Future.wait([
+        _bookingService.getBookingDetails(widget.bookingId),
+        _shiftService.fetchShifts(),
+      ]);
+      final bookingRes = results[0];
+      final shiftRes = results[1];
+      if (!mounted) return;
+      if (bookingRes['success'] && shiftRes['success']) {
+        final bookingObj = bookingRes['data'];
+        List<Shift> inShifts = (shiftRes['shifts']['in'] as List).cast<Shift>();
+        List<Shift> outShifts = (shiftRes['shifts']['out'] as List).cast<Shift>();
 
-      // Gender-based visibility (strict split), same rule as create-booking.
-      final prefs = await SharedPreferences.getInstance();
-      final viewerIsFemale = Shift.genderIsFemale(prefs.getString('gender'));
-      final all = [...inShifts, ...outShifts];
-      var selectable = Shift.visibleFor(all, viewerIsFemale: viewerIsFemale);
-      // Always keep the booking's current shift visible for context, even if
-      // the gender filter would otherwise hide it.
-      final currentId = bookingObj.shiftId;
-      if (currentId != null && !selectable.any((s) => s.shiftId == currentId)) {
-        final current = all.where((s) => s.shiftId == currentId).toList();
-        selectable = [...current, ...selectable];
+        // Gender-based visibility (strict split), same rule as create-booking.
+        final prefs = await SharedPreferences.getInstance();
+        final viewerIsFemale = Shift.genderIsFemale(prefs.getString('gender'));
+        final all = [...inShifts, ...outShifts];
+        var selectable = Shift.visibleFor(all, viewerIsFemale: viewerIsFemale);
+        // Always keep the booking's current shift visible for context, even if
+        // the gender filter would otherwise hide it.
+        final currentId = bookingObj.shiftId;
+        if (currentId != null && !selectable.any((s) => s.shiftId == currentId)) {
+          final current = all.where((s) => s.shiftId == currentId).toList();
+          selectable = [...current, ...selectable];
+        }
+
+        setState(() {
+          _booking = {
+            'id': bookingObj.id,
+            'booking_date': bookingObj.date,
+            'shift_id': bookingObj.shiftId,
+            'status': bookingObj.status,
+            'pickup_location': bookingObj.pickupLocation,
+            'drop_location': bookingObj.dropLocation,
+            'log_type': bookingObj.logType,
+          };
+          _shifts = selectable;
+          _selectedShiftId = bookingObj.shiftId;
+          final logType = (bookingObj.logType ?? '').toString().toLowerCase();
+          _shiftType = logType == 'out' ? 'out' : 'in';
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _error = bookingRes['error'] ?? shiftRes['error'];
+          _isLoading = false;
+        });
       }
-
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _booking = {
-          'id': bookingObj.id,
-          'booking_date': bookingObj.date,
-          'shift_id': bookingObj.shiftId,
-          'status': bookingObj.status,
-          'pickup_location': bookingObj.pickupLocation,
-          'drop_location': bookingObj.dropLocation,
-          'log_type': bookingObj.logType,
-        };
-        _shifts = selectable;
-        _selectedShiftId = bookingObj.shiftId;
-        final logType = (bookingObj.logType ?? '').toString().toLowerCase();
-        _shiftType = logType == 'out' ? 'out' : 'in';
-        _isLoading = false;
-      });
-    } else {
-      setState(() {
-        _error = bookingRes['error'] ?? shiftRes['error'];
+        _error = 'Failed to load booking. Please try again.';
         _isLoading = false;
       });
     }

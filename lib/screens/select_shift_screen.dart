@@ -220,6 +220,7 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
         _showError(_error ?? 'Failed to book');
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = 'Booking failed. Please try again.';
         _isSubmitting = false;

@@ -288,28 +288,34 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
 
     setState(() => _isCreating = true);
 
-    final result = await _bookingService.createRoundTripBooking(
-      tenantId: _tenantId!,
-      employeeId: _employeeId!,
-      bookingDates: workingDates.map(_fmtDate).toList(),
-      loginShift: _loginEnabled ? _loginShift : null,
-      logoutShift: _logoutEnabled ? _logoutShift : null,
-      logoutNextDay: _logoutNextDay,
-      loginPickup: _loginPickup,
-      loginDropoff: _loginDropoff,
-      logoutPickup: _logoutPickup,
-      logoutDropoff: _logoutDropoff,
-    );
+    try {
+      final result = await _bookingService.createRoundTripBooking(
+        tenantId: _tenantId!,
+        employeeId: _employeeId!,
+        bookingDates: workingDates.map(_fmtDate).toList(),
+        loginShift: _loginEnabled ? _loginShift : null,
+        logoutShift: _logoutEnabled ? _logoutShift : null,
+        logoutNextDay: _logoutNextDay,
+        loginPickup: _loginPickup,
+        loginDropoff: _loginDropoff,
+        logoutPickup: _logoutPickup,
+        logoutDropoff: _logoutDropoff,
+      );
 
-    if (!mounted) return;
-    setState(() => _isCreating = false);
+      if (!mounted) return;
 
-    if (result['success'] == true) {
-      FxSnackbar.showSuccess(context, result['message'] ?? 'Schedule created successfully');
-      Navigator.pushNamedAndRemoveUntil(context, '/schedules', (route) => false);
-    } else {
-      setState(() => _error = result['error']);
-      FxSnackbar.showError(context, _error ?? 'Failed to create schedule');
+      if (result['success'] == true) {
+        FxSnackbar.showSuccess(context, result['message'] ?? 'Schedule created successfully');
+        Navigator.pushNamedAndRemoveUntil(context, '/schedules', (route) => false);
+      } else {
+        FxSnackbar.showError(context, result['error'] ?? 'Failed to create schedule');
+      }
+    } catch (e) {
+      if (mounted) {
+        FxSnackbar.showError(context, 'Failed to create schedule. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _isCreating = false);
     }
   }
 
@@ -370,6 +376,13 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (_error != null) ...[
+                      FxInlineError(
+                        message: _error!,
+                        onRetry: _loadConfig,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     // ---- Travel date(s) ----
                     Text(
                       'Travel date(s)',

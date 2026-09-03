@@ -36,11 +36,6 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
   bool _isLoading = true;
   String? _error;
   
-  // Debug Vars
-  String _debugPath = 'Initializing...';
-  String _debugTenantId = '';
-  String _debugDriverId = '';
-  
   BitmapDescriptor? _driverIcon;
   BitmapDescriptor? _destinationIcon;
   Set<Polyline> _polylines = {};
@@ -75,7 +70,6 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
   Future<BitmapDescriptor> _createCustomMarkerBitmap(String emoji, Color color) async {
     final pictureRecorder = ui.PictureRecorder();
     final canvas = Canvas(pictureRecorder);
-    const size = Size(100, 100);
     
     final paint = Paint()..color = color;
     final strokePaint = Paint()
@@ -166,12 +160,6 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
         
         final vendorId = routeDetails['vendor_details']?['vendor_id'] ?? '1';
 
-        // Capture for Debug View
-        _debugTenantId = tenantId;
-        _debugDriverId = driverId.toString();
-
-        print('TRACKING DEBUG: Resolved IDs. Tenant: $tenantId, Vendor: $vendorId, Driver: $driverId');
-
         if (driverId != null) {
             _subscribeToFirebase(tenantId.toString(), vendorId.toString(), driverId.toString());
         } else {
@@ -194,9 +182,6 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
 
   void _subscribeToFirebase(String tenantId, String vendorId, String driverId) {
       final path = 'drivers/$tenantId/$vendorId/$driverId';
-      _debugPath = path;
-      print('TRACKING DEBUG: Subscribing to path: $path');
-      
       _driverRef = FirebaseDatabase.instance.ref(path);
       
       _driverSubscription = _driverRef!.onValue.listen((event) {
@@ -231,7 +216,6 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
              }
           }
       }, onError: (e) {
-          print('Firebase Error: $e');
           // Don't fail immediately on stream error, let timeout handle it or user retry
       });
   }
@@ -285,8 +269,7 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
 
   Future<void> _updateCamera() async {
      if (_driverLocation == null || !_controller.isCompleted) return;
-     final controller = await _controller.future;
-     // Optional: Animate
+     await _controller.future;
   }
   
   Future<void> _moveCamera(LatLng target) async {
@@ -310,7 +293,7 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
         y0 = y1 = latLng.longitude;
       } else {
         if (latLng.latitude > x1!) x1 = latLng.latitude;
-        if (latLng.latitude < x0!) x0 = latLng.latitude;
+        if (latLng.latitude < x0) x0 = latLng.latitude;
         if (latLng.longitude > y1!) y1 = latLng.longitude;
         if (latLng.longitude < y0!) y0 = latLng.longitude;
       }
@@ -464,19 +447,6 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
          ],
       ),
     );
-  }
-  
-  Widget _debugRow(String label, String value) {
-     return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-           crossAxisAlignment: CrossAxisAlignment.start,
-           children: [
-              SizedBox(width: 80, child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-              Expanded(child: Text(value, style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
-           ],
-        ),
-     );
   }
 
   Set<Marker> _createMarkers() {

@@ -41,7 +41,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
   String? _tenantId;
   RideReview? _existingReview;
   bool _hasReview = false;
-  bool _isLoading = true;
+  bool _isLoading = false;
   bool _isCancelling = false;
   String? _error;
   CoTravelerConfig _coTravelerConfig = const CoTravelerConfig(
@@ -573,19 +573,6 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _kv(String k, String v) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          FxMetaLabel(k),
-          Text(v, style: FxText.titleSm()),
         ],
       ),
     );

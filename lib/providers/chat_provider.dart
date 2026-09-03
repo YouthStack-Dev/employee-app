@@ -109,7 +109,7 @@ class ChatProvider with ChangeNotifier {
       _safeNotify();
     }
     if (result['success'] != true && result['error'] != null) {
-      debugPrint('ChatProvider supported-languages fallback: ${result['error']}');
+      // Supported languages fallback — using static list.
     }
   }
 
@@ -133,7 +133,6 @@ class ChatProvider with ChangeNotifier {
     }, onError: (Object e) {
       if (_isDisposed) return;
       _error = 'Realtime connection error: $e';
-      debugPrint('ChatProvider onChildAdded error: $e');
       _safeNotify();
     });
 
@@ -153,7 +152,6 @@ class ChatProvider with ChangeNotifier {
       }
     }, onError: (Object e) {
       if (_isDisposed) return;
-      debugPrint('ChatProvider onChildChanged error: $e');
     });
   }
 

@@ -16,7 +16,7 @@ import 'api_service.dart';
 // Top-level function for background handling
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  print('Handling a background message: ${message.messageId}');
+  // Background message received — handled by FCM automatically.
 }
 
 class NotificationService {
@@ -44,7 +44,6 @@ class NotificationService {
     );
 
     if (settings.authorizationStatus == AuthorizationStatus.authorized) {
-      print('User granted permission');
       
       // Setup Local Notifications
       const AndroidInitializationSettings initializationSettingsAndroid =
@@ -132,7 +131,7 @@ class NotificationService {
       }
       
     } else {
-      print('User declined or has not accepted permission');
+      // Permission declined — notifications will not be shown.
     }
   }
   
@@ -144,7 +143,7 @@ class NotificationService {
       final decoded = jsonDecode(payload);
       if (decoded is Map) _routeFromData(decoded);
     } catch (e) {
-      print('Notification payload parse error: $e');
+      // Notification payload parse error — silently ignore.
     }
   }
 
@@ -174,7 +173,6 @@ class NotificationService {
     try {
       final token = await _firebaseMessaging.getToken();
       if (token == null) {
-          print('Failed to get FCM token');
           return;
       }
       
@@ -211,8 +209,6 @@ class NotificationService {
         "platform": "app"
       };
       
-      print('Registering FCM Token: $payload');
-
       final response = await _apiService.dio.post(
          ApiConstants.registerFcmToken,
          data: payload,
@@ -224,7 +220,6 @@ class NotificationService {
       );
       
       if (response.statusCode == 200 || response.statusCode == 201) {
-          print('FCM Token Registered Successfully');
           
           String? regId;
           if (response.data is Map && response.data['data'] != null && response.data['data']['id'] != null) {
@@ -239,7 +234,7 @@ class NotificationService {
       }
 
     } catch (e) {
-      print('Error registering FCM token: $e');
+      // FCM token registration failed — will retry on next app launch.
     }
   }
 
@@ -250,18 +245,15 @@ class NotificationService {
       
       if (regId == null) return;
       
-      print('Unregistering FCM Token ID: $regId');
-      
       await _apiService.dio.post(
         ApiConstants.unregisterFcmToken,
         data: {'platform': Platform.isIOS ? 'ios' : 'android'},
       );
       
       await prefs.remove('push_registration_id');
-      print('Token Unregistered');
       
     } catch (e) {
-      print('Error unregistering FCM token: $e');
+      // FCM token unregistration failed — token will be orphaned server-side.
     }
   }
 
@@ -343,7 +335,7 @@ class NotificationService {
         return {'success': false, 'error': errorMsg};
       }
     } catch (e) {
-      return {'success': false, 'error': 'Failed to parse API response: $e'};
+      return {'success': false, 'error': 'Failed to load notifications'};
     }
   }
 }

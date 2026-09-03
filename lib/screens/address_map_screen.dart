@@ -25,6 +25,7 @@ class AddressMapScreen extends StatefulWidget {
 class _AddressMapScreenState extends State<AddressMapScreen> {
   bool _mapReady = false;
   bool _loadFailed = false;
+  Timer? _loadTimer;
 
   LatLng get _target => LatLng(widget.latitude, widget.longitude);
 
@@ -43,16 +44,28 @@ class _AddressMapScreenState extends State<AddressMapScreen> {
       _mapReady = false;
       _loadFailed = false;
     });
+    _loadTimer?.cancel();
+    _loadTimer = Timer(const Duration(seconds: 12), () {
+      if (mounted && !_mapReady) {
+        setState(() => _loadFailed = true);
+      }
+    });
   }
 
   @override
   void initState() {
     super.initState();
-    Timer(const Duration(seconds: 12), () {
+    _loadTimer = Timer(const Duration(seconds: 12), () {
       if (mounted && !_mapReady) {
         setState(() => _loadFailed = true);
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _loadTimer?.cancel();
+    super.dispose();
   }
 
   @override

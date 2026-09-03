@@ -7,7 +7,7 @@ class HelpScreen extends StatelessWidget {
 
   static const String _email = 'admin@mltcorporate.com';
 
-  Future<void> _launchEmail() async {
+  Future<void> _launchEmail(BuildContext context) async {
     final Uri uri = Uri(
       scheme: 'mailto',
       path: _email,
@@ -15,6 +15,13 @@ class HelpScreen extends StatelessWidget {
     );
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri);
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No email app found. Please install one to send us a message.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -116,7 +123,7 @@ class HelpScreen extends StatelessWidget {
               SizedBox(
                 height: 52,
                 child: ElevatedButton.icon(
-                  onPressed: _launchEmail,
+                  onPressed: () => _launchEmail(context),
                   icon: const Icon(Icons.mail_outline_rounded, size: 20),
                   label: Text('Send Email', style: FxText.title(color: FxColors.onPrimary)),
                   style: ElevatedButton.styleFrom(

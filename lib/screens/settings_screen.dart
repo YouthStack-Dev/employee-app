@@ -39,6 +39,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       FxSnackbar.showSuccess(context, 'Settings saved');
       await Future.delayed(const Duration(milliseconds: 1200));
       if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        FxSnackbar.showError(context, 'Failed to save settings. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

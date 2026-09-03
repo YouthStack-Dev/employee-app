@@ -5,15 +5,21 @@ import '../services/booking_service.dart';
 enum BookingType { home, history }
 
 class BookingProvider with ChangeNotifier {
-  final BookingService _bookingService = BookingService();
-  
+  final BookingService _bookingService;
+
+  BookingProvider({BookingService? bookingService})
+      : _bookingService = bookingService ?? BookingService();
+
   List<Booking> _homeBookings = [];
   List<Booking> _historyBookings = [];
-  int? _currentEmployeeId;
-  
+
   bool _isLoadingHome = false;
   bool _isLoadingHistory = false;
-  String? _error;
+  String? _homeError;
+  String? _historyError;
+
+  int _homeFetchSeq = 0;
+  int _historyFetchSeq = 0;
 
   List<Booking> get homeBookings => _homeBookings;
   List<Booking> get historyBookings => _historyBookings;
@@ -21,7 +27,9 @@ class BookingProvider with ChangeNotifier {
   bool get isLoading => _isLoadingHome || _isLoadingHistory;
   bool get isLoadingHome => _isLoadingHome;
   bool get isLoadingHistory => _isLoadingHistory;
-  String? get error => _error;
+  String? get homeError => _homeError;
+  String? get historyError => _historyError;
+  String? get error => _historyError ?? _homeError;
 
   Future<Map<String, dynamic>> cancelBooking(int bookingId, {String? reason}) async {
     _isLoadingHome = true;
@@ -32,9 +40,9 @@ class BookingProvider with ChangeNotifier {
 
       if (result['success']) {
         _updateBookingStatusLocally(bookingId, 'Cancelled');
-        _error = null;
+        _homeError = null;
       } else {
-        _error = result['error'];
+        _homeError = result['error'];
       }
       
       _isLoadingHome = false;
@@ -42,9 +50,9 @@ class BookingProvider with ChangeNotifier {
       return result;
     } catch (e) {
       _isLoadingHome = false;
-      _error = 'Unexpected error: $e';
+      _homeError = 'Unexpected error: $e';
       notifyListeners();
-      return {'success': false, 'error': _error};
+      return {'success': false, 'error': _homeError};
     }
   }
 
@@ -61,53 +69,73 @@ class BookingProvider with ChangeNotifier {
     }
   }
   
+  bool _isStale(BookingType type, int seq) =>
+      type == BookingType.home ? seq != _homeFetchSeq : seq != _historyFetchSeq;
+
   Future<void> fetchBookings(int employeeId, {String? startDate, String? endDate, BookingType type = BookingType.home}) async {
-    if (type == BookingType.home) {
+    final isHome = type == BookingType.home;
+    final int seq = isHome ? ++_homeFetchSeq : ++_historyFetchSeq;
+
+    if (isHome) {
       _isLoadingHome = true;
+      _homeError = null;
     } else {
       _isLoadingHistory = true;
+      _historyError = null;
     }
-    _error = null;
-    _currentEmployeeId = employeeId;
     notifyListeners();
 
     try {
       final result = await _bookingService.fetchBookings(employeeId: employeeId, startDate: startDate, endDate: endDate);
-      
+
+      // A newer request superseded this one — drop the stale result.
+      if (_isStale(type, seq)) return;
+
       if (result['success']) {
         final rawData = result['data'];
         List<Booking> fetched = [];
-        
-        if (rawData is List) {
-           try {
-               fetched = rawData.cast<Booking>();
-           } catch (e) {
-               fetched = List<Booking>.from(rawData);
-           }
+
+        if (rawData is List<Booking>) {
+          fetched = rawData;
+        } else if (rawData is List) {
+          fetched = rawData
+              .whereType<Map<String, dynamic>>()
+              .map(Booking.fromJson)
+              .toList();
         }
 
-        if (_currentEmployeeId != null) {
-          fetched = fetched.where((b) => b.employeeId == null || b.employeeId == _currentEmployeeId).toList();
-        }
-        
-        if (type == BookingType.home) {
+        fetched = fetched
+            .where((b) => b.employeeId == null || b.employeeId == employeeId)
+            .toList();
+
+        if (isHome) {
           _homeBookings = fetched;
         } else {
           _historyBookings = fetched;
         }
-        _error = null;
       } else {
-        _error = result['error'];
+        if (isHome) {
+          _homeError = result['error'];
+        } else {
+          _historyError = result['error'];
+        }
       }
     } catch (e) {
-      _error = 'Failed to load bookings. Please try again.';
-    } finally {
-      if (type == BookingType.home) {
-        _isLoadingHome = false;
+      if (_isStale(type, seq)) return;
+      if (isHome) {
+        _homeError = 'Failed to load bookings. Please try again.';
       } else {
-        _isLoadingHistory = false;
+        _historyError = 'Failed to load bookings. Please try again.';
       }
-      notifyListeners();
+    } finally {
+      if (!_isStale(type, seq)) {
+        if (isHome) {
+          _isLoadingHome = false;
+        } else {
+          _isLoadingHistory = false;
+        }
+        notifyListeners();
+      }
     }
   }
 }

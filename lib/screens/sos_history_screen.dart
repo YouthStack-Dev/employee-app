@@ -64,7 +64,11 @@ class _SosHistoryScreenState extends State<SosHistoryScreen> {
       lastDate: DateTime.now(),
       builder: (ctx, child) => Theme(
         data: Theme.of(ctx).copyWith(
-          colorScheme: const ColorScheme.light(primary: FxColors.primary),
+          colorScheme: Theme.of(ctx).colorScheme.copyWith(
+            primary: FxColors.primary,
+            surface: FxColors.surfaceContainerLowest,
+            onSurface: FxColors.onSurface,
+          ),
         ),
         child: child!,
       ),
@@ -192,8 +196,11 @@ class _SosHistoryScreenState extends State<SosHistoryScreen> {
           ),
           const SizedBox(height: 14),
           GestureDetector(
-            onTap: _fetch,
-            child: Container(
+            onTap: _isLoading ? null : _fetch,
+            child: AnimatedOpacity(
+              opacity: _isLoading ? 0.5 : 1.0,
+              duration: const Duration(milliseconds: 150),
+              child: Container(
               height: 48,
               decoration: BoxDecoration(
                 color: FxColors.error,
@@ -209,6 +216,7 @@ class _SosHistoryScreenState extends State<SosHistoryScreen> {
                   Text('Apply filters', style: FxText.titleSm(color: FxColors.onError)),
                 ],
               ),
+            ),
             ),
           ),
         ],

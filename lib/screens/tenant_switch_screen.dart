@@ -28,13 +28,21 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
   }
 
   Future<void> _loadTenants() async {
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final tenants = await auth.getSwitchableTenants();
-    if (!mounted) return;
-    setState(() {
-      _tenants = tenants;
-      _isLoading = false;
-    });
+    try {
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      final tenants = await auth.getSwitchableTenants();
+      if (!mounted) return;
+      setState(() {
+        _tenants = tenants;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _tenants = [];
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _switchTenant(Map<String, dynamic> tenant) async {

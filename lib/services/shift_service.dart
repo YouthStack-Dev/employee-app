@@ -20,7 +20,6 @@ class ShiftService {
       // Add query parameters as seen in RN
       final url = '${ApiConstants.shifts}/?skip=0&limit=100&is_active=true&tenant_id=$tenantId';
       
-      print('Fetching shifts from: $url');
       final response = await _apiService.dio.get(url);
 
       if (response.statusCode == 200) {

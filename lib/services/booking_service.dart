@@ -26,10 +26,6 @@ class BookingService {
           endDate ??
           DateFormat('yyyy-MM-dd').format(now.add(const Duration(days: 7)));
 
-      print(
-        '📋 FETCH BOOKINGS REQUEST: employee_id=$employeeId, start=$start, end=$end',
-      );
-
       final response = await _apiService.dio.get(
         ApiConstants.bookings,
         queryParameters: {
@@ -39,10 +35,6 @@ class BookingService {
           'limit': 50,
         },
       );
-
-      print('📋 FETCH BOOKINGS RESPONSE STATUS: ${response.statusCode}');
-      print('📋 FETCH BOOKINGS RAW DATA TYPE: ${response.data.runtimeType}');
-      print('📋 FETCH BOOKINGS RAW DATA: ${response.data}');
 
       if (response.statusCode == 200) {
         // Safely extract the data — the API may return different shapes per tenant
@@ -66,11 +58,6 @@ class BookingService {
           }
         } else if (responseData is List) {
           bookingsList = responseData;
-        }
-
-        print('📋 PARSED BOOKINGS COUNT: ${bookingsList.length}');
-        if (bookingsList.isNotEmpty) {
-          print('📋 FIRST BOOKING: ${bookingsList[0]}');
         }
 
         final bookings = bookingsList.map((json) {
@@ -162,8 +149,6 @@ class BookingService {
       );
 
       if (response.statusCode == 201 || response.statusCode == 200) {
-        print('CREATE BOOKING RESPONSE RAW: ${response.data}'); // DEBUG LOG
-
         final bookingData = response.data;
         dynamic innerData = bookingData is Map ? bookingData['data'] : null;
 
@@ -221,9 +206,6 @@ class BookingService {
       }
       return {'success': false, 'error': 'Failed to create booking'};
     } on DioException catch (e) {
-      if (e.response?.data != null) {
-        print('BOOKING ERROR RAW: ${e.response!.data}'); // DEBUG LOG
-      }
       return {
         'success': false,
         'error': _parseError(e, fallback: 'Failed to create booking'),
@@ -281,8 +263,6 @@ class BookingService {
       );
 
       if (response.statusCode == 201 || response.statusCode == 200) {
-        print('ROUND-TRIP BOOKING RESPONSE RAW: ${response.data}'); // DEBUG LOG
-
         final bookingData = response.data;
         dynamic innerData = bookingData is Map ? bookingData['data'] : null;
 
@@ -334,9 +314,6 @@ class BookingService {
       }
       return {'success': false, 'error': 'Failed to create schedule'};
     } on DioException catch (e) {
-      if (e.response?.data != null) {
-        print('ROUND-TRIP BOOKING ERROR RAW: ${e.response!.data}'); // DEBUG LOG
-      }
       return {
         'success': false,
         'error': _parseError(e, fallback: 'Failed to create schedule'),

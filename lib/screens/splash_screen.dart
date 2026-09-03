@@ -27,7 +27,7 @@ class _SplashScreenState extends State<SplashScreen> {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       isLoggedIn = await authProvider.checkLoginStatus();
     } catch (e) {
-      debugPrint('Auth check error: $e');
+      // Auth check failed — treat as logged out
     }
 
     if (!mounted) return;

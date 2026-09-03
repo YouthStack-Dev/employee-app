@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
-import '../constants/error_messages.dart';
 import 'api_service.dart';
 
 class WeekoffService {
@@ -17,7 +16,6 @@ class WeekoffService {
       }
 
       final url = '${ApiConstants.weekoffConfig}/$employeeId';
-      print('WEEKOFF URL: $url'); // DEBUG
       final response = await _apiService.dio.get(url);
 
       if (response.statusCode == 200) {
