@@ -13,7 +13,7 @@ class ReviewService {
         '${ApiConstants.reviewTags}?tenant_id=$tenantId',
       );
 
-      if (response.statusCode == 200 && response.data['status'] == 'success') {
+      if (response.statusCode == 200 && response.data['success'] == true) {
         final tagsResponse = ReviewTagsResponse.fromJson(response.data['data']);
         return {'success': true, 'data': tagsResponse};
       }
@@ -32,7 +32,7 @@ class ReviewService {
         data: submission.toJson(),
       );
 
-      if (response.statusCode == 201 && response.data['status'] == 'success') {
+      if (response.statusCode == 201 && response.data['success'] == true) {
         return {'success': true, 'data': RideReview.fromJson(response.data['data'])};
       }
       return {'success': false, 'error': AppErrorMessages.reviewFailed};
@@ -49,8 +49,12 @@ class ReviewService {
         '${ApiConstants.bookingReview}/$bookingId/review',
       );
 
-      if (response.statusCode == 200 && response.data['status'] == 'success') {
-        return {'success': true, 'data': RideReview.fromJson(response.data['data'])};
+      if (response.statusCode == 200 && response.data['success'] == true) {
+        final data = response.data['data'];
+        if (data == null) {
+          return {'success': true, 'data': null};
+        }
+        return {'success': true, 'data': RideReview.fromJson(data)};
       }
       return {'success': false, 'error': 'Unable to load review.'};
     } on DioException catch (e) {
