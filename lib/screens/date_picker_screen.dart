@@ -212,6 +212,11 @@ class _DatePickerScreenState extends State<DatePickerScreen> {
     final workingCount = _selectionMode == 'range'
         ? working.length
         : working.length;
+    if (_selectionMode == 'range' && _endDate == null) {
+      return _startDate == null
+          ? 'Choose a start and end date for the range.'
+          : '${_formatShort(_startDate!)} – Select end date';
+    }
     final label = _selectionMode == 'range'
         ? '${_formatShort(_startDate!)} – ${_formatShort(_endDate!)}'
         : working.length == 1
