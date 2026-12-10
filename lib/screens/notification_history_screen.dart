@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../constants/app_theme.dart';
 import '../providers/notification_provider.dart';
+import '../utils/time_format.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
 
@@ -190,7 +191,7 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(item.createdAt, style: FxText.bodySm(color: FxColors.onSurfaceVariant)),
+                    Text(formatNotificationTimestamp(item.createdAt), style: FxText.bodySm(color: FxColors.onSurfaceVariant)),
                   ],
                 ),
                 const SizedBox(height: 6),

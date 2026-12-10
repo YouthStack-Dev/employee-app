@@ -1,5 +1,28 @@
 import 'package:intl/intl.dart';
 
+DateTime? parseUtcTimestamp(Object? raw) {
+  if (raw is DateTime) return raw.toUtc();
+  if (raw is! String || raw.trim().isEmpty) return null;
+
+  var value = raw.trim();
+  value = value.replaceFirstMapped(
+    RegExp(r'([+-])(\d{2})(\d{2})$'),
+    (match) => '${match[1]}${match[2]}:${match[3]}',
+  );
+
+  if (!RegExp(r'(Z|[+-]\d{2}:\d{2})$').hasMatch(value)) {
+    value = '${value}Z';
+  }
+
+  return DateTime.tryParse(value)?.toUtc();
+}
+
+String formatNotificationTimestamp(Object? raw) {
+  final parsed = parseUtcTimestamp(raw);
+  if (parsed == null) return '';
+  return DateFormat('dd MMM yyyy, h:mm a').format(parsed.toLocal());
+}
+
 /// Formats a raw time-of-day string ("HH:mm" or "HH:mm:ss") for display.
 /// Falls back to a trims the raw string when unparseable.
 String formatTimeOfDay(String? raw, {required bool is24Hour}) {
