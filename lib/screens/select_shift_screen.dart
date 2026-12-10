@@ -378,29 +378,63 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
   }
 
   Widget _buildShiftCard(Shift shift) {
-      final isSelected = _selectedShift?.shiftId == shift.shiftId;
-      
-      return GestureDetector(
-          onTap: () => _handleSelectShift(shift),
-          child: Container(
-              decoration: BoxDecoration(
-                  color: isSelected ? FxColors.primaryContainer.withValues(alpha: 0.25) : Colors.white,
-                  borderRadius: BorderRadius.circular(5),
-                  border: Border.all(
-                      color: isSelected ? AppColors.primary : Colors.grey[300]!,
-                      width: 1,
-                  ),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                  _formatTime(shift.shiftTime ?? shift.startTime),
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: isSelected ? AppColors.primary : Colors.black87,
-                  ),
-              ),
+    final isSelected = _selectedShift?.shiftId == shift.shiftId;
+    final pickup = shift.pickupType?.trim().toLowerCase();
+    final badgeLabel = pickup == 'nodal' ? 'Nodal' : null;
+
+    return GestureDetector(
+      onTap: () => _handleSelectShift(shift),
+      child: Container(
+        decoration: BoxDecoration(
+          color: isSelected
+              ? FxColors.primaryContainer.withValues(alpha: 0.25)
+              : Colors.white,
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(
+            color: isSelected ? AppColors.primary : Colors.grey[300]!,
+            width: 1,
           ),
-      );
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: Text(
+                _formatTime(shift.shiftTime ?? shift.startTime),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: isSelected ? AppColors.primary : Colors.black87,
+                ),
+              ),
+            ),
+            if (badgeLabel != null)
+              Positioned(
+                top: 3,
+                right: 3,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 3,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: FxColors.secondaryContainer,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    badgeLabel,
+                    style: const TextStyle(
+                      fontSize: 8,
+                      height: 1,
+                      fontWeight: FontWeight.w600,
+                      color: FxColors.secondary,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }

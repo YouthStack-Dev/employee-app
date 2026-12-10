@@ -465,6 +465,8 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
   Widget _shiftCard(Shift s) {
     final isSelected = _selectedShiftId == s.shiftId;
     final isCurrent = s.shiftId == _booking!['shift_id'];
+    final pickup = s.pickupType?.trim().toLowerCase();
+    final badgeLabel = pickup == 'nodal' ? 'Nodal' : null;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -472,21 +474,53 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
           onTap: () => setState(() => _selectedShiftId = s.shiftId),
           child: Container(
             decoration: BoxDecoration(
-              color: isSelected ? FxColors.primaryContainer.withValues(alpha: 0.25) : Colors.white,
+              color: isSelected
+                  ? FxColors.primaryContainer.withValues(alpha: 0.25)
+                  : Colors.white,
               borderRadius: BorderRadius.circular(5),
               border: Border.all(
                 color: isSelected ? FxColors.primary : Colors.grey[300]!,
                 width: 1,
               ),
             ),
-            alignment: Alignment.center,
-            child: Text(
-              _formatTime(s.shiftTime),
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: isSelected ? FxColors.primary : Colors.black87,
-              ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Center(
+                  child: Text(
+                    _formatTime(s.shiftTime),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: isSelected ? FxColors.primary : Colors.black87,
+                    ),
+                  ),
+                ),
+                if (badgeLabel != null)
+                  Positioned(
+                    top: 3,
+                    right: 3,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 3,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: FxColors.secondaryContainer,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        badgeLabel,
+                        style: const TextStyle(
+                          fontSize: 8,
+                          height: 1,
+                          fontWeight: FontWeight.w600,
+                          color: FxColors.secondary,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
