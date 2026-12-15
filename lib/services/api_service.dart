@@ -19,9 +19,31 @@ Future<void> persistAppConfig(Map container) async {
     'available_tenants',
   ]) {
     final value = container[key];
+    if (key == 'active_modules' && container.containsKey(key) && value == null) {
+      await prefs.remove(key);
+      continue;
+    }
     if (value != null) {
       await prefs.setString(key, jsonEncode(value));
     }
+  }
+}
+
+/// Parses the raw JSON string stored for `active_modules` in SharedPreferences.
+/// Returns null when configuration is missing, null, malformed, or not a list;
+/// otherwise returns a normalized list of recognized module codes.
+List<String>? parseActiveModules(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return null;
+    return decoded
+        .whereType<String>()
+        .map((item) => item.toString().trim().toLowerCase())
+        .where((code) => code == 'd2d' || code == 'nodal')
+        .toList();
+  } catch (_) {
+    return null;
   }
 }
 

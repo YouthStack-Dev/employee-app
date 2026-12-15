@@ -1,10 +1,10 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/shift_model.dart';
 import '../providers/time_format_provider.dart';
 import '../utils/time_format.dart';
+import '../services/api_service.dart' show parseActiveModules;
 import '../services/shift_service.dart';
 import '../services/booking_service.dart';
 import '../services/weekoff_service.dart';
@@ -59,25 +59,15 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
     _loadActiveModules().then((modules) {
       setState(() {
         _activeModules = modules;
-        _modulesWereConfigured = true;
+        _modulesWereConfigured = modules != null;
       });
       _fetchShiftsAndWeekoff();
     });
   }
 
-  Future<List<String>> _loadActiveModules() async {
+  Future<List<String>?> _loadActiveModules() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('active_modules');
-    if (raw != null && raw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is List) {
-          final modules = decoded.map((e) => e.toString().toLowerCase()).toList();
-          return modules;
-        }
-      } catch (_) {}
-    }
-    return [];
+    return parseActiveModules(prefs.getString('active_modules'));
   }
 
   Future<void> _fetchShiftsAndWeekoff() async {
@@ -276,7 +266,7 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
   }
 
   bool get _showModuleDisabledMessage =>
-      (_activeModules ?? []).isEmpty;
+      _modulesWereConfigured && (_activeModules ?? []).isEmpty;
 
   Widget _buildEmptyState() {
       final message = _showModuleDisabledMessage

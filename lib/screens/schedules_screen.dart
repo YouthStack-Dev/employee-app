@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_theme.dart';
 import '../models/booking_model.dart';
+import '../models/shift_model.dart';
 import '../providers/announcement_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
 import '../providers/time_format_provider.dart';
+import '../services/api_service.dart' show parseActiveModules;
 import '../services/review_service.dart';
+import '../services/shift_service.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
 import '../utils/time_format.dart';
@@ -43,14 +47,163 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   List<Map<String, dynamic>> _switchableTenants = [];
   String? _bookingSuccessMessage;
   bool _bookingSuccessMessageInitialized = false;
+  List<String>? _activeModules;
+  bool _modulesWereConfigured = false;
+  Map<int, String?> _shiftMap = {};
+  bool _shiftsLoaded = false;
+  bool _shiftsLoading = false;
+  String? _shiftsError;
+  int _requestGeneration = 0;
+  String? _bookingFetchError;
+  bool _upcomingRefreshInFlight = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _refreshBookings();
+      _refreshUpcomingData();
       _loadSwitchableTenants();
     });
+  }
+
+  Future<void> _loadShiftsAndModules() async {
+    // Capture current request generation to detect stale results later
+    final int requestGen = _requestGeneration;
+
+    // Use request generation to prevent stale responses
+    _requestGeneration++;
+
+    // Check mounted before async operation
+    if (!mounted) return;
+
+    // Distinguish missing/null/malformed configuration from explicit lists
+    final prefs = await SharedPreferences.getInstance();
+    final modules = parseActiveModules(prefs.getString('active_modules'));
+
+    if (modules == null) {
+      // Missing, null, malformed, or non-list configuration: show all bookings
+      if (_requestGeneration != requestGen + 1) return;
+      setState(() {
+        _activeModules = null;
+        _modulesWereConfigured = false;
+        _shiftMap = {};
+        _shiftsLoaded = true;
+        _shiftsLoading = false;
+        _shiftsError = null;
+      });
+      return;
+    }
+
+    _activeModules = modules;
+
+    // If explicitly empty list, mark as configured without loading shifts
+    if ((_activeModules ?? []).isEmpty) {
+      if (_requestGeneration != requestGen + 1) return;
+      setState(() {
+        _modulesWereConfigured = true;
+        _shiftsLoaded = true;
+        _shiftsLoading = false;
+        _shiftsError = null;
+        _shiftMap = {};
+      });
+      return;
+    }
+
+    // If one or both modules are enabled, load shift data
+    if (_requestGeneration != requestGen + 1) return;
+    setState(() {
+      _modulesWereConfigured = true;
+      _shiftsLoading = true;
+      _shiftsError = null;
+    });
+
+    try {
+      final result = await ShiftService().fetchShifts();
+
+      if (!mounted) return;
+      if (_requestGeneration != requestGen + 1) return;
+
+      if (result['success']) {
+        final all = (result['shifts']['all'] as List).cast<Shift>();
+        final Map<int, String> shiftMap = {};
+        for (final s in all) {
+          if (s.shiftId != null) {
+            final pickup = (s.pickupType ?? '').toString().trim().toLowerCase();
+            shiftMap[s.shiftId!] = pickup;
+          }
+        }
+        setState(() {
+          _shiftMap = shiftMap;
+          _shiftsLoaded = true;
+          _shiftsLoading = false;
+        });
+      } else {
+        if (_requestGeneration != requestGen + 1) return;
+        setState(() {
+          _shiftsLoaded = true;
+          _shiftsLoading = false;
+          _shiftsError = result['error'] ?? 'Failed to load shifts';
+        });
+      }
+    } on DioException catch (_) {
+      if (!mounted) return;
+      if (_requestGeneration != requestGen + 1) return;
+      setState(() {
+        _shiftsLoaded = true;
+        _shiftsLoading = false;
+        _shiftsError = 'Shift API failure';
+      });
+    }
+    catch (_) {
+      if (!mounted) return;
+      if (_requestGeneration != requestGen + 1) return;
+      setState(() {
+        _shiftsLoaded = true;
+        _shiftsLoading = false;
+        _shiftsError = 'Shift loading error';
+      });
+    }
+  }
+
+  List<Booking> _applyModuleFilter(List<Booking> inWindow) {
+    // If configuration is missing, fallback to existing behavior (show all)
+    if (_activeModules == null || !_modulesWereConfigured) {
+      return List<Booking>.from(inWindow);
+    }
+
+    // If explicitly empty list, show no bookings
+    if ((_activeModules ?? []).isEmpty) {
+      return [];
+    }
+
+    // If both modules enabled, retain all bookings (including unknown/unmapped)
+    if (_activeModules!.contains('d2d') && _activeModules!.contains('nodal')) {
+      return List<Booking>.from(inWindow);
+    }
+
+    // Single module enabled: filter bookings to only show matching type
+    final String? enabledModule = _activeModules!.firstOrNull;
+    if (enabledModule == null) {
+      return List<Booking>.from(inWindow);
+    }
+
+    return inWindow.where((Booking b) {
+      if (b.shiftId == null) return false;
+      if (!_shiftMap.containsKey(b.shiftId)) return false;
+      final pickup = _shiftMap[b.shiftId]!.toString().trim().toLowerCase();
+      final isD2D = pickup == 'pickup' || pickup.isEmpty;
+      final isNodal = pickup == 'nodal';
+
+      if (enabledModule == 'd2d') return isD2D;
+      if (enabledModule == 'nodal') return isNodal;
+      return false;
+    }).toList();
+  }
+
+  bool _classificationRequiresShiftMetadata() {
+    if (_activeModules == null || !_modulesWereConfigured) return false;
+    if ((_activeModules ?? []).isEmpty) return false;
+    return !(_activeModules!.contains('d2d') && _activeModules!.contains('nodal'));
   }
 
   @override
@@ -73,6 +226,33 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     );
   }
 
+  Widget? _shiftsErrorBanner() {
+    final message = _shiftsError;
+    if (message == null || message.isEmpty) return null;
+    return FxTonalCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline_rounded, color: FxColors.error, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(message, style: FxText.body(color: FxColors.error)),
+          ),
+          IconButton(
+            tooltip: 'Dismiss',
+            icon: const Icon(Icons.close_rounded, color: FxColors.onSurfaceVariant, size: 18),
+            onPressed: _clearShiftsError,
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _clearShiftsError() {
+    if (!mounted) return;
+    setState(() => _shiftsError = null);
+  }
+
   void _clearBookingSuccessMessage() {
     if (!mounted) return;
     setState(() => _bookingSuccessMessage = null);
@@ -93,6 +273,21 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       MaterialPageRoute(builder: (_) => const TenantSwitchScreen()),
     );
     if (switched == true && mounted) {
+      // Invalidate any in-flight shift request
+      _requestGeneration++;
+
+      // Clear previous tenant's shift mapping
+      _shiftMap = {};
+
+      // Reset loading and error state
+      _shiftsLoaded = false;
+      _shiftsLoading = true;
+      _shiftsError = null;
+      _bookingFetchError = null;
+
+      // Read new tenant's configuration and fetch shifts
+      await _loadShiftsAndModules();
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Organization switched'),
@@ -105,20 +300,40 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     }
   }
 
-  void _refreshBookings() {
+  Future<void> _refreshUpcomingData() async {
+    if (_upcomingRefreshInFlight) return;
+    _upcomingRefreshInFlight = true;
+    try {
+      await Future.wait<void>([
+        _refreshBookings(),
+        _loadShiftsAndModules(),
+      ]);
+    } finally {
+      _upcomingRefreshInFlight = false;
+    }
+  }
+
+  Future<void> _refreshBookings() async {
     final user = Provider.of<AuthProvider>(context, listen: false).user;
-    if (user?.employeeId == null) return;
+    if (user?.employeeId == null) {
+      if (mounted) setState(() => _bookingFetchError = null);
+      return;
+    }
+    if (mounted) setState(() => _bookingFetchError = null);
     Provider.of<AnnouncementProvider>(context, listen: false).fetchInbox(refresh: true);
     final now = DateTime.now();
     final start = now.subtract(const Duration(days: 1));
     final end = start.add(const Duration(days: 8));
     final fmt = DateFormat('yyyy-MM-dd');
-    Provider.of<BookingProvider>(context, listen: false).fetchBookings(
+    await Provider.of<BookingProvider>(context, listen: false).fetchBookings(
       user!.employeeId!,
       startDate: fmt.format(start),
       endDate: fmt.format(end),
       type: BookingType.home,
     );
+    if (!mounted) return;
+    final bookingError = Provider.of<BookingProvider>(context, listen: false).error;
+    setState(() => _bookingFetchError = bookingError);
   }
 
   void _fetchHistoryBookings(DateTime date) {
@@ -196,38 +411,16 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   Widget _buildUpcoming() {
     return Consumer<BookingProvider>(
       builder: (context, provider, _) {
-        final all = List<Booking>.from(provider.homeBookings);
         final now = DateTime.now();
-        final windowStart = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 1));
-        final windowEnd = DateTime(now.year, now.month, now.day).add(const Duration(days: 7));
-        final inWindow = all.where((b) {
-          if (b.date == null) return false;
-          final d = DateTime.tryParse(b.date!);
-          if (d == null) return false;
-          final dOnly = DateTime(d.year, d.month, d.day);
-          return !dOnly.isBefore(windowStart) && dOnly.isBefore(windowEnd);
-        }).toList();
-
-        final activeList = inWindow.where((b) {
-          final s = b.status?.toLowerCase();
-          if (s == 'ongoing') return true;
-          if (s == 'scheduled') return b.routeDetails?['driver_details']?['driver_id'] != null;
-          return false;
-        }).toList()
-          ..sort((a, b) {
-            final sa = a.status?.toLowerCase();
-            final sb = b.status?.toLowerCase();
-            if (sa == 'ongoing' && sb != 'ongoing') return -1;
-            if (sb == 'ongoing' && sa != 'ongoing') return 1;
-            return (a.shiftTime ?? a.pickupTime ?? '').compareTo(b.shiftTime ?? b.pickupTime ?? '');
-          });
+        final filteredInWindow = _eligibleUpcomingBookings(provider.homeBookings, now: now);
+        final activeList = _activeRideCandidates(filteredInWindow);
         final activeRide = activeList.isNotEmpty ? activeList.first : null;
 
-        final scheduled = inWindow.where((b) {
+        final scheduled = filteredInWindow.where((b) {
           if (b.id == activeRide?.id) return false;
           final s = b.status?.toLowerCase() ?? '';
           if (s == 'ongoing' || s == 'completed' || s == 'cancelled' || s == 'no-show' || s == 'expired') return false;
-          
+
           // Do not show past non-active rides in upcoming
           if (b.date != null) {
             final d = DateTime.tryParse(b.date!);
@@ -251,10 +444,16 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
         final int todayCount = today.length + todayActiveCount;
         final laterCount = scheduled.length - today.length;
         final successBanner = _bookingSuccessBanner();
+        final requiresShiftMetadata = _classificationRequiresShiftMetadata();
+        final waitingForShiftMetadata = requiresShiftMetadata && (_shiftsLoading || !_shiftsLoaded);
+        final loadError = _bookingFetchError ?? (requiresShiftMetadata ? _shiftsError : null);
+        final shiftsErrorBanner = loadError == _shiftsError ? null : _shiftsErrorBanner();
+        final showSkeleton = loadError == null &&
+            (waitingForShiftMetadata || (provider.isLoading && filteredInWindow.isEmpty));
 
         return RefreshIndicator(
           color: FxColors.primary,
-          onRefresh: () async => _refreshBookings(),
+          onRefresh: _refreshUpcomingData,
           child: CustomScrollView(
             slivers: [
               SliverToBoxAdapter(child: _buildAppHeader()),
@@ -277,6 +476,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                       )
                     else
                       const SizedBox(height: 12),
+                    if (shiftsErrorBanner != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: shiftsErrorBanner,
+                      ),
                     const SizedBox(height: 16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -286,46 +490,52 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    if (provider.isLoading && inWindow.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Column(
+                    if (loadError != null)
+                      _loadErrorState(loadError, _refreshUpcomingData)
+                    else if (showSkeleton)
+                      _rideLoadingState(
+                        message: waitingForShiftMetadata
+                            ? 'Loading shift information...'
+                            : null,
+                      )
+                    else ...[
+                      if (activeRide != null) _activeRideCard(activeRide),
+                      if (activeRide != null) const SizedBox(height: 16),
+                      ...today.map((b) => Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: _scheduledRideCard(b, isHistory: false),
+                          )),
+                      if (today.isEmpty && activeRide == null)
+                        _emptyState(
+                          Icons.directions_car_outlined,
+                          (_activeModules != null &&
+                                  _modulesWereConfigured &&
+                                  (_activeModules ?? []).isEmpty)
+                              ? 'No shift module is currently enabled.'
+                              : 'No rides scheduled for today',
+                        ),
+                      const SizedBox(height: 12),
+                      if (laterCount > 0)
+                        Row(
                           children: [
-                            SkeletonRideCard(),
-                            SkeletonRideCard(),
-                            SkeletonRideCard(),
+                            Text('Coming Up', style: FxText.headlineSm()),
+                            const SizedBox(width: 12),
+                            FxPill(
+                              text: '$laterCount',
+                              color: FxColors.onSurfaceVariant,
+                              background: FxColors.surfaceContainerLow,
+                            ),
                           ],
                         ),
-                      ),
-                    if (activeRide != null) _activeRideCard(activeRide),
-                    if (activeRide != null) const SizedBox(height: 16),
-                    ...today.map((b) => Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: _scheduledRideCard(b, isHistory: false),
-                        )),
-                    if (today.isEmpty && activeRide == null && !provider.isLoading)
-                      _emptyState(Icons.directions_car_outlined, 'No rides scheduled for today'),
-                    const SizedBox(height: 12),
-                    if (laterCount > 0)
-                      Row(
-                        children: [
-                          Text('Coming Up', style: FxText.headlineSm()),
-                          const SizedBox(width: 12),
-                          FxPill(
-                            text: '$laterCount',
-                            color: FxColors.onSurfaceVariant,
-                            background: FxColors.surfaceContainerLow,
-                          ),
-                        ],
-                      ),
-                    const SizedBox(height: 16),
-                    ...scheduled
-                        .where((b) => b.date != todayStr)
-                        .map((b) => Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: _scheduledRideCard(b, isHistory: false),
-                            )),
-                    const SizedBox(height: 32),
+                      const SizedBox(height: 16),
+                      ...scheduled
+                          .where((b) => b.date != todayStr)
+                          .map((b) => Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: _scheduledRideCard(b, isHistory: false),
+                              )),
+                      const SizedBox(height: 32),
+                    ],
                   ]),
                 ),
               ),
@@ -416,9 +626,30 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     setState(() => _bottomIndex = i);
   }
 
-  Booking? _findActiveRide() {
-    final provider = Provider.of<BookingProvider>(context, listen: false);
-    final candidates = List<Booking>.from(provider.homeBookings).where((b) {
+  List<Booking> _eligibleUpcomingBookings(Iterable<Booking> bookings, {DateTime? now}) {
+    final DateTime current = now ?? DateTime.now();
+    final String? currentTenantId =
+        Provider.of<AuthProvider>(context, listen: false).user?.tenantId?.toString();
+    final windowStart = DateTime(current.year, current.month, current.day).subtract(const Duration(days: 1));
+    final windowEndExclusive = DateTime(current.year, current.month, current.day).add(const Duration(days: 8));
+    final inWindow = bookings.where((b) {
+      if (currentTenantId != null && b.tenantId != null) {
+        final bookingTenantId = b.tenantId.toString() == '1'
+            ? currentTenantId
+            : b.tenantId.toString();
+        if (bookingTenantId != currentTenantId) return false;
+      }
+      if (b.date == null) return false;
+      final d = DateTime.tryParse(b.date!);
+      if (d == null) return false;
+      final dOnly = DateTime(d.year, d.month, d.day);
+      return !dOnly.isBefore(windowStart) && dOnly.isBefore(windowEndExclusive);
+    }).toList();
+    return _applyModuleFilter(inWindow);
+  }
+
+  List<Booking> _activeRideCandidates(Iterable<Booking> bookings) {
+    final candidates = bookings.where((b) {
       final s = b.status?.toLowerCase();
       if (s == 'ongoing') return true;
       if (s == 'scheduled') {
@@ -427,11 +658,21 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       return false;
     }).toList()
       ..sort((a, b) {
-        if (a.status == 'Ongoing' && b.status != 'Ongoing') return -1;
-        if (b.status == 'Ongoing' && a.status != 'Ongoing') return 1;
+        final sa = a.status?.toLowerCase();
+        final sb = b.status?.toLowerCase();
+        if (sa == 'ongoing' && sb != 'ongoing') return -1;
+        if (sb == 'ongoing' && sa != 'ongoing') return 1;
         return (a.shiftTime ?? a.pickupTime ?? '')
             .compareTo(b.shiftTime ?? b.pickupTime ?? '');
       });
+    return candidates;
+  }
+
+  Booking? _findActiveRide() {
+    final provider = Provider.of<BookingProvider>(context, listen: false);
+    final candidates = _activeRideCandidates(
+      _eligibleUpcomingBookings(provider.homeBookings),
+    );
     return candidates.isEmpty ? null : candidates.first;
   }
 
@@ -1280,6 +1521,49 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   }
 
   // ------------------ HELPERS ------------------
+
+  Widget _rideLoadingState({String? message}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        children: [
+          if (message != null) ...[
+            Text(message, style: FxText.body(color: FxColors.onSurfaceVariant)),
+            const SizedBox(height: 12),
+          ],
+          const SkeletonRideCard(),
+          const SkeletonRideCard(),
+          const SkeletonRideCard(),
+        ],
+      ),
+    );
+  }
+
+  Widget _loadErrorState(String message, VoidCallback onRetry) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 28),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline_rounded, color: FxColors.error, size: 48),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: FxText.body(color: FxColors.error),
+            ),
+            const SizedBox(height: 18),
+            FxPrimaryButton(
+              label: 'Try again',
+              leadingIcon: Icons.refresh_rounded,
+              onPressed: onRetry,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _emptyState(IconData icon, String label) {
     return Padding(
