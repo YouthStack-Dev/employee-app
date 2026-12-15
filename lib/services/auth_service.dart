@@ -100,6 +100,13 @@ class AuthService {
 
         await _persistAppConfig(user);
 
+        // Clear stale active_modules if not present in new auth response.
+        // This ensures module configuration is never applied to a different tenant.
+        if (!user.containsKey('active_modules')) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('active_modules');
+        }
+
         return {
           'success': true,
           'user': User.fromJson(data),
@@ -214,9 +221,16 @@ class AuthService {
               }
           }
 
-          await _persistAppConfig(user);
+await _persistAppConfig(user);
 
-          return {
+        // Clear stale active_modules if not present in new auth response.
+        // This ensures module configuration is never applied to a different tenant.
+        if (!user.containsKey('active_modules')) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('active_modules');
+        }
+
+        return {
            'success': true,
            'user': User.fromJson(data),
            'access_token': accessToken,
@@ -291,6 +305,13 @@ class AuthService {
         }
 
         await _persistAppConfig(user);
+
+        // Clear stale active_modules if not present in new auth response.
+        // This ensures module configuration is never applied to a different tenant.
+        if (!user.containsKey('active_modules')) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('active_modules');
+        }
 
         return {
           'success': true,
@@ -378,6 +399,13 @@ class AuthService {
         }
 
         await _persistAppConfig(user);
+
+        // Clear stale active_modules if not present in new auth response.
+        // This ensures module configuration is never applied to a different tenant.
+        if (!user.containsKey('active_modules')) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('active_modules');
+        }
 
         return {
           'success': true,

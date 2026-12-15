@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,12 +49,35 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
   List<Shift> _outShifts = [];
   List<String> _weekoffDays = [];
   Shift? _selectedShift;
+  List<String>? _activeModules;
+  bool _modulesWereConfigured = false;
 
   @override
   void initState() {
     super.initState();
     _shiftType = widget.initialShiftType ?? 'in';
-    _fetchShiftsAndWeekoff();
+    _loadActiveModules().then((modules) {
+      setState(() {
+        _activeModules = modules;
+        _modulesWereConfigured = true;
+      });
+      _fetchShiftsAndWeekoff();
+    });
+  }
+
+  Future<List<String>> _loadActiveModules() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('active_modules');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final modules = decoded.map((e) => e.toString().toLowerCase()).toList();
+          return modules;
+        }
+      } catch (_) {}
+    }
+    return [];
   }
 
   Future<void> _fetchShiftsAndWeekoff() async {
@@ -74,18 +98,40 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
 
       // Handle Shifts
       if (shiftResult['success']) {
-        // Gender-based shift visibility (strict split): a female employee sees
-        // only female-only shifts; everyone else sees all EXCEPT female-only.
-        // Gender comes from the login profile (persisted to prefs at login).
+        // Apply module-based filtering (D2D/NODAL) on top of gender filtering
         final prefs = await SharedPreferences.getInstance();
         final viewerIsFemale = Shift.genderIsFemale(prefs.getString('gender'));
 
         final inAll = (shiftResult['shifts']['in'] as List).cast<Shift>();
         final outAll = (shiftResult['shifts']['out'] as List).cast<Shift>();
 
+        List<Shift> inShifts;
+        List<Shift> outShifts;
+
+        if (!_modulesWereConfigured) {
+          // No module configuration yet; fall back to original gender-based filtering
+          inShifts = Shift.visibleFor(inAll, viewerIsFemale: viewerIsFemale);
+          outShifts = Shift.visibleFor(outAll, viewerIsFemale: viewerIsFemale);
+        } else {
+          // Apply module-based filtering (D2D/NODAL) on top of gender filtering
+          final inFiltered = _filterShiftsByModule(inAll);
+          final outFiltered = _filterShiftsByModule(outAll);
+
+          // If both D2D and NODAL modules are disabled, show empty state message
+          final bothDisabled = (_activeModules ?? []).isEmpty;
+
+          if (bothDisabled) {
+            inShifts = [];
+            outShifts = [];
+          } else {
+            inShifts = Shift.visibleFor(inFiltered, viewerIsFemale: viewerIsFemale);
+            outShifts = Shift.visibleFor(outFiltered, viewerIsFemale: viewerIsFemale);
+          }
+        }
+
         setState(() {
-          _inShifts = Shift.visibleFor(inAll, viewerIsFemale: viewerIsFemale);
-          _outShifts = Shift.visibleFor(outAll, viewerIsFemale: viewerIsFemale);
+          _inShifts = inShifts;
+          _outShifts = outShifts;
           _weekoffDays = weekoffDays;
           _isLoading = false;
         });
@@ -229,6 +275,111 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: Colors.red));
   }
 
+  bool get _showModuleDisabledMessage =>
+      (_activeModules ?? []).isEmpty;
+
+  Widget _buildEmptyState() {
+      final message = _showModuleDisabledMessage
+          ? 'No shift module is currently enabled.'
+          : 'No ${_shiftType == 'in' ? 'login' : 'logout'} shifts available';
+      return Center(
+          child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                  Icon(Icons.calendar_today_outlined, size: 60, color: Colors.grey.shade300),
+                  const SizedBox(height: 15),
+                  Text(message,
+                      style: const TextStyle(fontSize: 18, color: Color(0xFF616161), fontWeight: FontWeight.bold)),
+              ],
+          ),
+      );
+  }
+
+  List<Shift> _filterShiftsByModule(List<Shift> shifts) {
+    final anm = _activeModules ?? [];
+    if (anm.isEmpty) return shifts;
+
+    final d2dEnabled = anm.contains('d2d');
+    final nodalEnabled = anm.contains('nodal');
+
+    return shifts.where((shift) {
+      final pickup = shift.pickupType?.toString().toLowerCase() ?? '';
+      final isD2D = pickup.isEmpty || pickup == 'pickup';
+      final isNodal = pickup == 'nodal';
+
+      if (d2dEnabled && nodalEnabled) return true;
+      if (d2dEnabled && !nodalEnabled) return isD2D;
+      if (!d2dEnabled && nodalEnabled) return isNodal;
+      return false;
+    }).toList();
+  }
+
+  String _formatTime(String? time) {
+    if (time == null || time.isEmpty) return '';
+    return formatTimeOfDay(time, is24Hour: context.watch<TimeFormatProvider>().is24Hour);
+  }
+
+  Widget _buildShiftCard(Shift shift) {
+    final isSelected = _selectedShift?.shiftId == shift.shiftId;
+    final pickup = shift.pickupType?.trim().toLowerCase();
+    final badgeLabel = pickup == 'nodal' ? 'Nodal' : null;
+
+    return GestureDetector(
+      onTap: () => _handleSelectShift(shift),
+      child: Container(
+        decoration: BoxDecoration(
+          color: isSelected
+              ? FxColors.primaryContainer.withValues(alpha: 0.25)
+              : Colors.white,
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(
+            color: isSelected ? AppColors.primary : Colors.grey[300]!,
+            width: 1,
+          ),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: Text(
+                _formatTime(shift.shiftTime ?? shift.startTime),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: isSelected ? AppColors.primary : Colors.black87,
+                ),
+              ),
+            ),
+            if (badgeLabel != null)
+              Positioned(
+                top: 3,
+                right: 3,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 3,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: FxColors.secondaryContainer,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    badgeLabel,
+                    style: const TextStyle(
+                      fontSize: 8,
+                      height: 1,
+                      fontWeight: FontWeight.w600,
+                      color: FxColors.secondary,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentShifts = _shiftType == 'in' ? _inShifts : _outShifts;
@@ -356,85 +507,5 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
               ),
           ),
       );
-  }
-
-  Widget _buildEmptyState() {
-      return Center(
-          child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                  Icon(Icons.calendar_today_outlined, size: 60, color: Colors.grey[300]),
-                  const SizedBox(height: 15),
-                  Text('No ${_shiftType == 'in' ? 'login' : 'logout'} shifts available', 
-                      style: TextStyle(fontSize: 18, color: Colors.grey[600], fontWeight: FontWeight.bold)),
-              ],
-          ),
-      );
-  }
-
-  String _formatTime(String? time) {
-    if (time == null || time.isEmpty) return '';
-    return formatTimeOfDay(time, is24Hour: context.watch<TimeFormatProvider>().is24Hour);
-  }
-
-  Widget _buildShiftCard(Shift shift) {
-    final isSelected = _selectedShift?.shiftId == shift.shiftId;
-    final pickup = shift.pickupType?.trim().toLowerCase();
-    final badgeLabel = pickup == 'nodal' ? 'Nodal' : null;
-
-    return GestureDetector(
-      onTap: () => _handleSelectShift(shift),
-      child: Container(
-        decoration: BoxDecoration(
-          color: isSelected
-              ? FxColors.primaryContainer.withValues(alpha: 0.25)
-              : Colors.white,
-          borderRadius: BorderRadius.circular(5),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : Colors.grey[300]!,
-            width: 1,
-          ),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Center(
-              child: Text(
-                _formatTime(shift.shiftTime ?? shift.startTime),
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  color: isSelected ? AppColors.primary : Colors.black87,
-                ),
-              ),
-            ),
-            if (badgeLabel != null)
-              Positioned(
-                top: 3,
-                right: 3,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 3,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: FxColors.secondaryContainer,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    badgeLabel,
-                    style: const TextStyle(
-                      fontSize: 8,
-                      height: 1,
-                      fontWeight: FontWeight.w600,
-                      color: FxColors.secondary,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
   }
 }
