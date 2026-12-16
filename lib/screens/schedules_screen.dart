@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -47,6 +49,8 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   List<Map<String, dynamic>> _switchableTenants = [];
   String? _bookingSuccessMessage;
   bool _bookingSuccessMessageInitialized = false;
+  bool _showOrgSwitchBanner = false;
+  Timer? _orgSwitchBannerTimer;
   List<String>? _activeModules;
   bool _modulesWereConfigured = false;
   Map<int, String?> _shiftMap = {};
@@ -248,6 +252,44 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     );
   }
 
+  Widget? _orgSwitchBanner() {
+    if (!_showOrgSwitchBanner) return null;
+    return Semantics(
+      container: true,
+      label: 'Organization switched',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: FxColors.primary,
+          borderRadius: FxRadii.card,
+          boxShadow: FxShadows.soft,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.check_circle_rounded,
+              color: FxColors.onPrimary,
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Organization switched',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: FxText.body(color: FxColors.onPrimary).copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _clearShiftsError() {
     if (!mounted) return;
     setState(() => _shiftsError = null);
@@ -256,6 +298,17 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   void _clearBookingSuccessMessage() {
     if (!mounted) return;
     setState(() => _bookingSuccessMessage = null);
+  }
+
+  void _showOrganizationSwitchedMessage() {
+    _orgSwitchBannerTimer?.cancel();
+    if (mounted) {
+      setState(() => _showOrgSwitchBanner = true);
+    }
+    _orgSwitchBannerTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted) return;
+      setState(() => _showOrgSwitchBanner = false);
+    });
   }
 
   Future<void> _loadSwitchableTenants() async {
@@ -288,14 +341,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       // Read new tenant's configuration and fetch shifts
       await _loadShiftsAndModules();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Organization switched'),
-          backgroundColor: FxColors.primary,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
+      _showOrganizationSwitchedMessage();
       _refreshBookings();
     }
   }
@@ -350,10 +396,29 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final successBanner = _bookingSuccessBanner();
+    final orgSwitchBanner = _orgSwitchBanner();
     return Scaffold(
       backgroundColor: FxColors.background,
       extendBody: true,
       body: SafeArea(bottom: false, child: _bottomIndex == 1 ? _buildProfilePage() : (_segmentIndex == 0 ? _buildUpcoming() : _buildPast())),
+      bottomSheet: (successBanner == null && orgSwitchBanner == null)
+          ? null
+          : Material(
+              type: MaterialType.transparency,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (orgSwitchBanner != null) orgSwitchBanner,
+                    if (orgSwitchBanner != null && successBanner != null)
+                      const SizedBox(height: 8),
+                    if (successBanner != null) successBanner,
+                  ],
+                ),
+              ),
+            ),
       bottomNavigationBar: _appBottomNav(),
       floatingActionButton: _bottomIndex == 1 ? null : Column(
         mainAxisSize: MainAxisSize.min,
@@ -443,7 +508,6 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
         final todayActiveCount = activeList.where((b) => b.date == todayStr).length;
         final int todayCount = today.length + todayActiveCount;
         final laterCount = scheduled.length - today.length;
-        final successBanner = _bookingSuccessBanner();
         final requiresShiftMetadata = _classificationRequiresShiftMetadata();
         final waitingForShiftMetadata = requiresShiftMetadata && (_shiftsLoading || !_shiftsLoaded);
         final loadError = _bookingFetchError ?? (requiresShiftMetadata ? _shiftsError : null);
@@ -469,13 +533,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                         if (i == 1) _fetchHistoryBookings(_selectedHistoryDate);
                       }),
                     ),
-                    if (successBanner != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: successBanner,
-                      )
-                    else
-                      const SizedBox(height: 12),
+                    const SizedBox(height: 12),
                     if (shiftsErrorBanner != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12),
@@ -1413,7 +1471,6 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
         }).toList()
           ..sort((a, b) => (b.shiftTime ?? b.pickupTime ?? '')
               .compareTo(a.shiftTime ?? a.pickupTime ?? ''));
-        final successBanner = _bookingSuccessBanner();
 
         return CustomScrollView(
           slivers: [
@@ -1427,13 +1484,6 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     selectedIndex: _segmentIndex,
                     onChanged: (i) => setState(() => _segmentIndex = i),
                   ),
-                  if (successBanner != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: successBanner,
-                    )
-                  else
-                    const SizedBox(height: 12),
                   const SizedBox(height: 12),
                   _historyDateBar(),
                   const SizedBox(height: 20),
