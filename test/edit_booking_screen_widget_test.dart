@@ -57,27 +57,35 @@ class FakeBookingService extends BookingService {
 }
 
 class FakeShiftService extends ShiftService {
+  FakeShiftService({List<Shift>? inShifts, List<Shift>? outShifts})
+      : _inShifts = inShifts,
+        _outShifts = outShifts;
+
+  final List<Shift>? _inShifts;
+  final List<Shift>? _outShifts;
+
   @override
   Future<Map<String, dynamic>> fetchShifts() async => {
         'success': true,
         'shifts': {
-          'in': [
-            Shift(
-              shiftId: 11,
-              shiftCode: 'IN11',
-              shiftTime: '08:00',
-              logType: 'IN',
-              isActive: true,
-            ),
-            Shift(
-              shiftId: 12,
-              shiftCode: 'IN12',
-              shiftTime: '17:00',
-              logType: 'IN',
-              isActive: true,
-            ),
-          ],
-          'out': <Shift>[],
+          'in': _inShifts ??
+              [
+                Shift(
+                  shiftId: 11,
+                  shiftCode: 'IN11',
+                  shiftTime: '08:00',
+                  logType: 'IN',
+                  isActive: true,
+                ),
+                Shift(
+                  shiftId: 12,
+                  shiftCode: 'IN12',
+                  shiftTime: '17:00',
+                  logType: 'IN',
+                  isActive: true,
+                ),
+              ],
+          'out': _outShifts ?? <Shift>[],
         },
       };
 }
@@ -95,6 +103,25 @@ Future<void> _submit(WidgetTester tester, String actionLabel) async {
   await tester.tap(find.text(actionLabel == 'Rebook booking' ? 'Rebook' : 'Update'));
   await tester.pumpAndSettle();
 }
+
+List<Shift> _moduleTestShifts() => [
+      Shift(
+        shiftId: 11,
+        shiftCode: 'D2D_IN',
+        shiftTime: '08:00',
+        logType: 'IN',
+        isActive: true,
+        pickupType: 'Pickup',
+      ),
+      Shift(
+        shiftId: 12,
+        shiftCode: 'NODAL_IN',
+        shiftTime: '17:00',
+        logType: 'IN',
+        isActive: true,
+        pickupType: 'nodal',
+      ),
+    ];
 
 void main() {
   final codes = AppErrorMessages.bookingUpdate.keys.toList();
@@ -181,5 +208,148 @@ void main() {
       'booking_date': '2026-12-01',
     });
     expect(find.text(message), findsOneWidget);
+  });
+
+  group('Edit Booking module filtering', () {
+    testWidgets('D2D only shows D2D shifts and hides NODAL shifts', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'gender': 'MALE',
+        'active_modules': '["d2d"]',
+      });
+      final service = FakeBookingService(status: 'Request');
+
+      await tester.pumpWidget(_app(EditBookingScreen(
+        bookingId: 7,
+        bookingService: service,
+        shiftService: FakeShiftService(inShifts: _moduleTestShifts()),
+      )));
+      await tester.pumpAndSettle();
+
+      expect(find.text('08:00'), findsNWidgets(2));
+      expect(find.text('17:00'), findsNothing);
+      expect(find.text('Nodal'), findsNothing);
+    });
+
+    testWidgets('NODAL only shows NODAL shifts and hides D2D shifts', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'gender': 'MALE',
+        'active_modules': '["nodal"]',
+      });
+      final service = FakeBookingService(status: 'Request');
+
+      await tester.pumpWidget(_app(EditBookingScreen(
+        bookingId: 7,
+        bookingService: service,
+        shiftService: FakeShiftService(inShifts: _moduleTestShifts()),
+      )));
+      await tester.pumpAndSettle();
+
+      expect(find.text('17:00'), findsOneWidget);
+      expect(find.text('08:00'), findsOneWidget);
+      expect(find.text('Nodal'), findsOneWidget);
+    });
+
+    testWidgets('Both enabled shows D2D and NODAL shifts', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'gender': 'MALE',
+        'active_modules': '["d2d","nodal"]',
+      });
+      final service = FakeBookingService(status: 'Request');
+
+      await tester.pumpWidget(_app(EditBookingScreen(
+        bookingId: 7,
+        bookingService: service,
+        shiftService: FakeShiftService(inShifts: _moduleTestShifts()),
+      )));
+      await tester.pumpAndSettle();
+
+      expect(find.text('08:00'), findsNWidgets(2));
+      expect(find.text('17:00'), findsOneWidget);
+      expect(find.text('Nodal'), findsOneWidget);
+    });
+
+    testWidgets('Explicit empty list shows no shifts and exact disabled-module message', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'gender': 'MALE',
+        'active_modules': '[]',
+      });
+      final service = FakeBookingService(status: 'Request');
+
+      await tester.pumpWidget(_app(EditBookingScreen(
+        bookingId: 7,
+        bookingService: service,
+        shiftService: FakeShiftService(inShifts: _moduleTestShifts()),
+      )));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No shift module is currently enabled.'), findsOneWidget);
+      expect(find.text('No login shifts available'), findsNothing);
+      expect(find.text('08:00'), findsOneWidget);
+      expect(find.text('17:00'), findsNothing);
+    });
+
+    testWidgets('Missing configuration preserves show-all fallback', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'gender': 'MALE',
+      });
+      final service = FakeBookingService(status: 'Request');
+
+      await tester.pumpWidget(_app(EditBookingScreen(
+        bookingId: 7,
+        bookingService: service,
+        shiftService: FakeShiftService(inShifts: _moduleTestShifts()),
+      )));
+      await tester.pumpAndSettle();
+
+      expect(find.text('08:00'), findsNWidgets(2));
+      expect(find.text('17:00'), findsOneWidget);
+      expect(find.text('No shift module is currently enabled.'), findsNothing);
+    });
+
+    testWidgets('Malformed configuration preserves show-all fallback', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'gender': 'MALE',
+        'active_modules': '{not-json',
+      });
+      final service = FakeBookingService(status: 'Request');
+
+      await tester.pumpWidget(_app(EditBookingScreen(
+        bookingId: 7,
+        bookingService: service,
+        shiftService: FakeShiftService(inShifts: _moduleTestShifts()),
+      )));
+      await tester.pumpAndSettle();
+
+      expect(find.text('08:00'), findsNWidgets(2));
+      expect(find.text('17:00'), findsOneWidget);
+      expect(find.text('No shift module is currently enabled.'), findsNothing);
+    });
+
+    testWidgets('Existing booking on disabled module still shows booking details but shift is not selectable', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'gender': 'MALE',
+        'active_modules': '["nodal"]',
+      });
+      final service = FakeBookingService(status: 'Request');
+
+      await tester.pumpWidget(_app(EditBookingScreen(
+        bookingId: 7,
+        bookingService: service,
+        shiftService: FakeShiftService(inShifts: _moduleTestShifts()),
+      )));
+      await tester.pumpAndSettle();
+
+      expect(find.text('08:00'), findsOneWidget);
+      expect(find.text('Login'), findsOneWidget);
+      expect(find.text('Nodal'), findsOneWidget);
+      expect(find.text('17:00'), findsOneWidget);
+      expect(find.text('No shift module is currently enabled.'), findsNothing);
+
+      await tester.tap(find.text('Update booking'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Please select a different shift'), findsOneWidget);
+      expect(service.lastPayload, isNull);
+    });
   });
 }

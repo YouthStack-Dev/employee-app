@@ -7,6 +7,7 @@ import '../constants/error_messages.dart';
 import '../models/shift_model.dart';
 import '../providers/time_format_provider.dart';
 import '../utils/time_format.dart';
+import '../services/api_service.dart' show parseActiveModules;
 import '../services/booking_service.dart';
 import '../services/shift_service.dart';
 import '../widgets/fx_widgets.dart';
@@ -35,9 +36,12 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
   bool _isUpdating = false;
   Map<String, dynamic>? _booking;
   List<Shift> _shifts = [];
+  List<Shift> _allShifts = [];
   int? _selectedShiftId;
   String _shiftType = 'in';
   String? _error;
+  List<String>? _activeModules;
+  bool _modulesWereConfigured = false;
 
   @override
   void initState() {
@@ -64,14 +68,31 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
       // Gender-based visibility (strict split), same rule as create-booking.
       final prefs = await SharedPreferences.getInstance();
       final viewerIsFemale = Shift.genderIsFemale(prefs.getString('gender'));
+      final modules = parseActiveModules(prefs.getString('active_modules'));
       final all = [...inShifts, ...outShifts];
-      var selectable = Shift.visibleFor(all, viewerIsFemale: viewerIsFemale);
-      // Always keep the booking's current shift visible for context, even if
-      // the gender filter would otherwise hide it.
+
+      List<Shift> selectable;
+      if (modules == null) {
+        // Missing/malformed config: preserve existing gender-only fallback.
+        selectable = Shift.visibleFor(all, viewerIsFemale: viewerIsFemale);
+      } else if (modules.isEmpty) {
+        // Explicit empty config: no modules enabled.
+        selectable = [];
+      } else {
+        final moduleFiltered = _filterShiftsByModule(all, modules);
+        selectable = Shift.visibleFor(moduleFiltered, viewerIsFemale: viewerIsFemale);
+      }
+
+      // Keep the booking's current shift visible for context only when module
+      // config is missing (fallback) or the shift belongs to an enabled module.
+      // Never re-add a disabled-module shift to the selectable grid.
       final currentId = bookingObj.shiftId;
       if (currentId != null && !selectable.any((s) => s.shiftId == currentId)) {
         final current = all.where((s) => s.shiftId == currentId).toList();
-        selectable = [...current, ...selectable];
+        if (modules == null ||
+            (modules.isNotEmpty && _filterShiftsByModule(current, modules).isNotEmpty)) {
+          selectable = [...current, ...selectable];
+        }
       }
 
       setState(() {
@@ -84,6 +105,9 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
           'drop_location': bookingObj.dropLocation,
           'log_type': bookingObj.logType,
         };
+        _allShifts = all;
+        _activeModules = modules;
+        _modulesWereConfigured = modules != null;
         _shifts = selectable;
         _selectedShiftId = bookingObj.shiftId;
         final logType = (bookingObj.logType ?? '').toString().toLowerCase();
@@ -202,9 +226,12 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
     final dateStr = _booking!['booking_date'];
     final date = DateTime.tryParse(dateStr) ?? DateTime.now();
     final formattedDate = DateFormat('EEEE, MMM d, yyyy').format(date);
-    final currentShift = _shifts.firstWhere(
+    final currentShift = _allShifts.firstWhere(
       (s) => s.shiftId == _booking!['shift_id'],
-      orElse: () => Shift(name: 'Unknown'),
+      orElse: () => _shifts.firstWhere(
+        (s) => s.shiftId == _booking!['shift_id'],
+        orElse: () => Shift(name: 'Unknown'),
+      ),
     );
 
     return Scaffold(
@@ -325,7 +352,9 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
                               padding: const EdgeInsets.symmetric(vertical: 24),
                               child: Center(
                                 child: Text(
-                                  'No ${_shiftType == 'in' ? 'login' : 'logout'} shifts available',
+                                  _showModuleDisabledMessage
+                                      ? 'No shift module is currently enabled.'
+                                      : 'No ${_shiftType == 'in' ? 'login' : 'logout'} shifts available',
                                   style: FxText.body(color: FxColors.onSurfaceVariant),
                                 ),
                               ),
@@ -393,6 +422,27 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
 
   List<Shift> get _filteredShifts =>
       _shifts.where((s) => _shiftType == 'in' ? s.logType == 'IN' : s.logType == 'OUT').toList();
+
+  bool get _showModuleDisabledMessage =>
+      _modulesWereConfigured && (_activeModules ?? []).isEmpty;
+
+  List<Shift> _filterShiftsByModule(List<Shift> shifts, List<String> modules) {
+    if (modules.isEmpty) return shifts;
+
+    final d2dEnabled = modules.contains('d2d');
+    final nodalEnabled = modules.contains('nodal');
+
+    return shifts.where((shift) {
+      final pickup = shift.pickupType?.toString().trim().toLowerCase() ?? '';
+      final isD2D = pickup.isEmpty || pickup == 'pickup';
+      final isNodal = pickup == 'nodal';
+
+      if (d2dEnabled && nodalEnabled) return true;
+      if (d2dEnabled && !nodalEnabled) return isD2D;
+      if (!d2dEnabled && nodalEnabled) return isNodal;
+      return false;
+    }).toList();
+  }
 
   Widget _buildShiftTabs() {
     return Container(
