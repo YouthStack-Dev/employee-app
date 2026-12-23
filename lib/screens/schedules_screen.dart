@@ -4,11 +4,13 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_theme.dart';
 import '../models/booking_model.dart';
+import '../models/food_session_model.dart';
 import '../providers/announcement_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
 import '../providers/time_format_provider.dart';
 import '../services/api_service.dart';
+import '../services/food_service.dart';
 import '../services/review_service.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/connectivity_widgets.dart';
@@ -20,6 +22,7 @@ import 'booking_details_screen.dart';
 import 'chat_screen.dart';
 import 'create_booking_screen.dart';
 import 'edit_booking_screen.dart';
+import 'food_booking_builder_screen.dart';
 import 'my_addresses_screen.dart';
 import 'nodal_scan_screen.dart';
 import 'personal_details_screen.dart';
@@ -46,6 +49,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   bool _isCancelling = false;
   bool _isLoggingOut = false;
   bool _isOpeningReview = false;
+  bool _canCreateFood = false;
   DateTime _selectedHistoryDate = DateTime.now();
   List<Map<String, dynamic>> _switchableTenants = [];
   CoTravelerConfig _coTravelerConfig = const CoTravelerConfig(
@@ -61,6 +65,18 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshBookings();
       _loadSwitchableTenants();
+      _loadFoodAccess();
+    });
+  }
+
+  /// Food Booking is permission-gated on `food_booking.create` (web parity).
+  /// A failed session lookup simply keeps the entry hidden.
+  Future<void> _loadFoodAccess() async {
+    final result = await FoodService().getSession();
+    if (!mounted) return;
+    final session = result['success'] == true ? result['data'] : null;
+    setState(() {
+      _canCreateFood = session is FoodSession && session.canCreate;
     });
   }
 
@@ -521,6 +537,20 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
             _sectionCard(
               title: 'Preferences',
               children: [
+                if (_canCreateFood) ...[
+                  _menuTile(
+                    key: const Key('profile_food_booking'),
+                    icon: Icons.restaurant_menu_rounded,
+                    label: 'Food Booking',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const FoodBookingBuilderScreen(),
+                      ),
+                    ),
+                  ),
+                  const _RowDivider(color: divider),
+                ],
                 _menuTile(
                   icon: Icons.location_on_outlined,
                   label: 'My Address',
@@ -692,11 +722,13 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   }
 
   Widget _menuTile({
+    Key? key,
     required IconData icon,
     required String label,
     VoidCallback? onTap,
   }) {
     return InkWell(
+      key: key,
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(

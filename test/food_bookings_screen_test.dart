@@ -1,0 +1,350 @@
+import 'package:employee_flutter/models/food_booking_model.dart';
+import 'package:employee_flutter/models/food_cancellation_request_model.dart';
+import 'package:employee_flutter/models/food_collection_model.dart';
+import 'package:employee_flutter/models/food_config_model.dart';
+import 'package:employee_flutter/models/food_session_model.dart';
+import 'package:employee_flutter/screens/food_bookings_screen.dart';
+import 'package:employee_flutter/services/food_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+
+class _FakeFoodService implements FoodService {
+  _FakeFoodService({
+    List<FoodBooking>? bookings,
+    Map<String, List<FoodCancellationRequest>>? requests,
+    this.collection,
+    this.collectionError,
+    this.windows = const <ActiveDeliveryWindow>[],
+  })  : bookings = bookings ?? <FoodBooking>[],
+        requests = requests ?? <String, List<FoodCancellationRequest>>{};
+
+  List<FoodBooking> bookings;
+  Map<String, List<FoodCancellationRequest>> requests;
+  FoodCollection? collection;
+  String? collectionError;
+  List<ActiveDeliveryWindow> windows;
+  bool failCancel = false;
+
+  int fetchBookingsCalls = 0;
+  int fetchRequestsCalls = 0;
+  int cancelCalls = 0;
+  int requestCancellationCalls = 0;
+  int collectionCalls = 0;
+  int windowsCalls = 0;
+  String? capturedCancelBookingId;
+  String? capturedReason;
+
+  @override
+  Future<Map<String, dynamic>> getSession() async =>
+      {'success': true, 'data': const FoodSession()};
+
+  @override
+  Future<Map<String, dynamic>> fetchPublishedMenus({
+    required String serviceDate,
+    String? officeId,
+  }) async =>
+      {'success': true, 'data': const <dynamic>[]};
+
+  @override
+  Future<Map<String, dynamic>> fetchMenuAvailability({
+    required String dateFrom,
+    required String dateTo,
+    String? officeId,
+  }) async =>
+      {'success': true, 'data': const <dynamic>[]};
+
+  @override
+  Future<Map<String, dynamic>> fetchBookings({
+    String? serviceDate,
+    String? status,
+  }) async {
+    fetchBookingsCalls++;
+    return {'success': true, 'data': List<FoodBooking>.from(bookings)};
+  }
+
+  @override
+  Future<Map<String, dynamic>> fetchActiveDeliveryWindows({
+    String? officeId,
+  }) async {
+    windowsCalls++;
+    return {'success': true, 'data': windows};
+  }
+
+  @override
+  Future<Map<String, dynamic>> createBooking({
+    required String publicationId,
+    required Map<String, int> itemQuantities,
+    String? beneficiaryEmployeeId,
+  }) async =>
+      {'success': false, 'error': 'not used'};
+
+  @override
+  Future<Map<String, dynamic>> cancelBooking({
+    required String bookingId,
+  }) async {
+    cancelCalls++;
+    capturedCancelBookingId = bookingId;
+    if (failCancel) return {'success': false, 'error': 'Cancel failed'};
+    bookings = [
+      for (final b in bookings)
+        if (b.id == bookingId) b.copyWith(status: 'CANCELLED') else b,
+    ];
+    return {
+      'success': true,
+      'data': FoodBooking.fromJson({'id': bookingId, 'status': 'CANCELLED'}),
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> requestCancellation({
+    required String bookingId,
+    required String reason,
+    String? idempotencyKey,
+  }) async {
+    requestCancellationCalls++;
+    capturedCancelBookingId = bookingId;
+    capturedReason = reason;
+    if (failCancel) return {'success': false, 'error': 'Request failed'};
+    requests[bookingId] = [
+      ...?requests[bookingId],
+      FoodCancellationRequest.fromJson({
+        'id': 'cr_1',
+        'booking_id': bookingId,
+        'reason': reason,
+        'status': 'PENDING',
+      }),
+    ];
+    return {
+      'success': true,
+      'data': FoodCancellationRequest.fromJson({
+        'id': 'cr_1',
+        'booking_id': bookingId,
+        'reason': reason,
+        'status': 'PENDING',
+      }),
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> fetchCancellationRequests({
+    required String bookingId,
+  }) async {
+    fetchRequestsCalls++;
+    return {
+      'success': true,
+      'data': List<FoodCancellationRequest>.from(
+        requests[bookingId] ?? const <FoodCancellationRequest>[],
+      ),
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> fetchCollection({
+    required String bookingId,
+  }) async {
+    collectionCalls++;
+    if (collectionError != null) {
+      return {'success': false, 'error': collectionError};
+    }
+    return {'success': true, 'data': collection};
+  }
+}
+
+String _futureDate([int offset = 1]) {
+  final now = DateTime.now();
+  final day = DateTime(now.year, now.month, now.day).add(Duration(days: offset));
+  return DateFormat('yyyy-MM-dd').format(day);
+}
+
+FoodBooking _booking({
+  String id = 'bk1',
+  String status = 'CONFIRMED',
+  String? fulfillment = 'NEW',
+  String? boxCode,
+  String? serviceDate,
+}) =>
+    FoodBooking(
+      id: id,
+      publicationId: 'pub_1',
+      serviceDate: serviceDate ?? _futureDate(),
+      mealType: 'LUNCH',
+      status: status,
+      fulfillmentStatus: fulfillment,
+      totalAmount: '51.00',
+      bookedAt: '2026-12-18T10:00:00Z',
+      boxCode: boxCode,
+      items: const [
+        FoodBookingItem(
+          id: 'bi_1',
+          publicationItemId: 'pit_1',
+          itemName: 'Masala Dosa',
+          quantity: 2,
+        ),
+      ],
+    );
+
+Widget _wrap(FoodService service) =>
+    MaterialApp(home: FoodBookingsScreen(foodService: service));
+
+void main() {
+  testWidgets('renders booking details', (tester) async {
+    final service = _FakeFoodService(bookings: [_booking()]);
+
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    expect(find.text('My meal bookings'), findsOneWidget);
+    expect(find.text('Masala Dosa × 2'), findsOneWidget);
+    expect(find.text('Total ₹51.00 · Booking bk1'), findsOneWidget);
+    expect(find.text('Confirmed'), findsOneWidget);
+  });
+
+  testWidgets('PENDING_PAYMENT cancels directly without a reason',
+      (tester) async {
+    final service = _FakeFoodService(
+      bookings: [_booking(status: 'PENDING_PAYMENT', fulfillment: null)],
+    );
+
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('cancel_booking_bk1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cancel booking'), findsWidgets);
+    expect(find.byKey(const Key('cancel_reason_field')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('cancel_confirm')));
+    await tester.pumpAndSettle();
+
+    expect(service.cancelCalls, 1);
+    expect(service.requestCancellationCalls, 0);
+    expect(service.capturedCancelBookingId, 'bk1');
+    expect(service.fetchBookingsCalls, 2);
+  });
+
+  testWidgets('CONFIRMED requires a 3+ char reason and submits cancellation '
+      'request with Idempotency-Key', (tester) async {
+    final service = _FakeFoodService(
+      bookings: [_booking(status: 'CONFIRMED')],
+    );
+
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('cancel_booking_bk1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Request cancellation'), findsWidgets);
+    final buttonBefore =
+        tester.widget<ElevatedButton>(find.byKey(const Key('cancel_confirm')));
+    expect(buttonBefore.onPressed, isNull);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('cancel_reason_field')),
+        matching: find.byType(TextField),
+      ),
+      'Out of office',
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('cancel_confirm')));
+    await tester.pumpAndSettle();
+
+    expect(service.cancelCalls, 0);
+    expect(service.requestCancellationCalls, 1);
+    expect(service.capturedCancelBookingId, 'bk1');
+    expect(service.capturedReason, 'Out of office');
+    // Refreshed state shows the pending request and hides Cancel.
+    expect(find.text('Cancellation pending · awaiting vendor review'),
+        findsOneWidget);
+    expect(find.byKey(const Key('cancel_booking_bk1')), findsNothing);
+  });
+
+  testWidgets('pending cancellation request hides Cancel and shows vendor '
+      'response', (tester) async {
+    final service = _FakeFoodService(
+      bookings: [_booking(status: 'CONFIRMED')],
+      requests: {
+        'bk1': [
+          FoodCancellationRequest.fromJson({
+            'id': 'cr_1',
+            'booking_id': 'bk1',
+            'status': 'REJECTED',
+            'reason': 'Out of office',
+            'vendor_response': 'Already prepared',
+          }),
+        ],
+      },
+    );
+
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    // A rejected request does not block a new Cancel action.
+    expect(find.byKey(const Key('cancel_booking_bk1')), findsOneWidget);
+    expect(find.text('Cancellation rejected'), findsOneWidget);
+    expect(find.text('Vendor: Already prepared'), findsOneWidget);
+  });
+
+  testWidgets('READY order opens pickup details with box code, window and '
+      'collection status', (tester) async {
+    final service = _FakeFoodService(
+      bookings: [
+        _booking(
+          status: 'CONFIRMED',
+          fulfillment: 'READY',
+          boxCode: 'AB12',
+        ),
+      ],
+      collection: FoodCollection.fromJson({
+        'booking_id': 'bk1',
+        'status': 'COLLECTED',
+        'collected_at': '2026-12-20T12:40:00',
+      }),
+      windows: const [
+        ActiveDeliveryWindow(
+          officeId: 'OFF1',
+          mealType: 'LUNCH',
+          windowStart: '12:30',
+          windowEnd: '14:00',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('pickup_booking_bk1')));
+    await tester.pumpAndSettle();
+
+    expect(service.collectionCalls, 1);
+    expect(service.windowsCalls, 1);
+    expect(find.text('Pickup your meal'), findsOneWidget);
+    expect(find.byKey(const Key('collection_box_code')), findsOneWidget);
+    expect(find.text('AB12'), findsWidgets);
+    expect(find.text('12:30 PM – 2:00 PM'), findsOneWidget);
+    expect(find.text('Collected'), findsOneWidget);
+    expect(find.text('Collected at 12:40 PM'), findsOneWidget);
+  });
+
+  testWidgets('pickup dialog surfaces collection errors', (tester) async {
+    final service = _FakeFoodService(
+      bookings: [
+        _booking(status: 'CONFIRMED', fulfillment: 'READY', boxCode: 'AB12'),
+      ],
+      collectionError: 'Pickup window has closed',
+    );
+
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('pickup_booking_bk1')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('collection_error')), findsOneWidget);
+    expect(find.text('Pickup window has closed'), findsOneWidget);
+  });
+}

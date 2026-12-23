@@ -1,0 +1,365 @@
+import 'dart:math';
+
+import 'package:dio/dio.dart';
+
+import '../models/food_booking_request.dart';
+import 'food_api_service.dart';
+
+/// Food API access for the MealFleet (Food) backend.
+///
+/// Follows the `BookingService` conventions: every method returns
+/// `{'success': true, 'data': ...}` or `{'success': false, 'error': ...}`.
+/// The food API has **no `{success, data}` envelope** — responses are bare
+/// JSON arrays/objects, parsed defensively here.
+///
+/// Covers session, menu discovery, bookings, booking creation, direct
+/// cancellation (PENDING_PAYMENT), vendor-reviewed cancellation requests
+/// (CONFIRMED), pickup/collection details, and active delivery windows.
+/// Nothing is submitted automatically — callers invoke write methods
+/// explicitly.
+class FoodService {
+  FoodService({FoodApiService? apiService})
+      : _apiService = apiService ?? FoodApiService();
+
+  final FoodApiService _apiService;
+
+  static const List<String> _allowedStatuses = [
+    'PENDING_PAYMENT',
+    'CONFIRMED',
+    'CANCELLED',
+  ];
+
+  static final Random _random = Random();
+
+  /// GET /api/v1/session — authenticated food session (open schema).
+  Future<Map<String, dynamic>> getSession() async {
+    try {
+      final session = await _apiService.getSession();
+      return {'success': true, 'data': session};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to load your food session. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// GET /api/v1/menus/published — menus published for [serviceDate].
+  Future<Map<String, dynamic>> fetchPublishedMenus({
+    required String serviceDate,
+    String? officeId,
+  }) async {
+    try {
+      final menus = await _apiService.fetchPublishedMenus(
+        serviceDate: serviceDate,
+        officeId: officeId,
+      );
+      return {'success': true, 'data': menus};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to load menus. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// GET /api/v1/menus/availability — calendar view of published menus in
+  /// the inclusive range [dateFrom]..[dateTo].
+  Future<Map<String, dynamic>> fetchMenuAvailability({
+    required String dateFrom,
+    required String dateTo,
+    String? officeId,
+  }) async {
+    try {
+      final rows = await _apiService.fetchMenuAvailability(
+        dateFrom: dateFrom,
+        dateTo: dateTo,
+        officeId: officeId,
+      );
+      return {'success': true, 'data': rows};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to load menu availability. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// GET /api/v1/bookings — the authenticated employee's food bookings.
+  /// [status] is client-restricted to the spec enum
+  /// `PENDING_PAYMENT | CONFIRMED | CANCELLED`.
+  Future<Map<String, dynamic>> fetchBookings({
+    String? serviceDate,
+    String? status,
+  }) async {
+    if (status != null && !_allowedStatuses.contains(status)) {
+      return {
+        'success': false,
+        'error': 'Invalid booking status filter.',
+      };
+    }
+    try {
+      final bookings = await _apiService.fetchBookings(
+        serviceDate: serviceDate,
+        status: status,
+      );
+      return {'success': true, 'data': bookings};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to load your food bookings. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// GET /api/v1/food-config/delivery-windows/active — effective delivery
+  /// windows (for employees and vendors).
+  Future<Map<String, dynamic>> fetchActiveDeliveryWindows({
+    String? officeId,
+  }) async {
+    try {
+      final windows = await _apiService.fetchActiveDeliveryWindows(
+        officeId: officeId,
+      );
+      return {'success': true, 'data': windows};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to load delivery windows. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// POST /api/v1/bookings — creates **one** booking for [publicationId]
+  /// (a single date + meal) from [itemQuantities]
+  /// (`publication_item_id` → quantity, contract range 1..100).
+  ///
+  /// Optional [beneficiaryEmployeeId] books on behalf of another employee
+  /// (server enforces `food_booking.book_for_others`); blank values are
+  /// normalized to absent so normal employee booking behaviour is unchanged.
+  /// The request is validated client-side first — invalid input returns an
+  /// error envelope **without** a network call. Never invoked automatically.
+  Future<Map<String, dynamic>> createBooking({
+    required String publicationId,
+    required Map<String, int> itemQuantities,
+    String? beneficiaryEmployeeId,
+  }) async {
+    final beneficiary = beneficiaryEmployeeId?.trim();
+    final request = FoodBookingRequest(
+      publicationId: publicationId.trim(),
+      items: [
+        for (final entry in itemQuantities.entries)
+          FoodBookingItemRequest(
+            publicationItemId: entry.key,
+            quantity: entry.value,
+          ),
+      ],
+      beneficiaryEmployeeId:
+          beneficiary == null || beneficiary.isEmpty ? null : beneficiary,
+    );
+
+    final validationError = request.validate();
+    if (validationError != null) {
+      return {'success': false, 'error': validationError};
+    }
+
+    try {
+      final booking = await _apiService.createBooking(request);
+      return {'success': true, 'data': booking};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to create your booking. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// POST /api/v1/bookings/{id}/cancel — direct cancellation for
+  /// `PENDING_PAYMENT` bookings (no request body).
+  Future<Map<String, dynamic>> cancelBooking({
+    required String bookingId,
+  }) async {
+    final id = bookingId.trim();
+    if (id.isEmpty) {
+      return {'success': false, 'error': 'Booking not found.'};
+    }
+    try {
+      final booking = await _apiService.cancelBooking(id);
+      return {'success': true, 'data': booking};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to cancel your booking. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// POST /api/v1/bookings/{id}/cancellation-requests — vendor-reviewed
+  /// cancellation for `CONFIRMED` bookings. Requires a 3..500 character
+  /// [reason] and sends an `Idempotency-Key` header.
+  Future<Map<String, dynamic>> requestCancellation({
+    required String bookingId,
+    required String reason,
+    String? idempotencyKey,
+  }) async {
+    final id = bookingId.trim();
+    final trimmedReason = reason.trim();
+    if (id.isEmpty) {
+      return {'success': false, 'error': 'Booking not found.'};
+    }
+    if (trimmedReason.length < 3) {
+      return {
+        'success': false,
+        'error': 'Please provide a reason with at least 3 characters.',
+      };
+    }
+    if (trimmedReason.length > 500) {
+      return {
+        'success': false,
+        'error': 'Reason must be 500 characters or fewer.',
+      };
+    }
+    final key = (idempotencyKey ?? '').trim().isNotEmpty
+        ? idempotencyKey!.trim()
+        : _newIdempotencyKey(id);
+
+    try {
+      final request = await _apiService.requestCancellation(
+        bookingId: id,
+        reason: trimmedReason,
+        idempotencyKey: key,
+      );
+      return {'success': true, 'data': request};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to submit your cancellation request. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// GET /api/v1/bookings/{id}/cancellation-requests — cancellation request
+  /// history for a booking.
+  Future<Map<String, dynamic>> fetchCancellationRequests({
+    required String bookingId,
+  }) async {
+    final id = bookingId.trim();
+    if (id.isEmpty) {
+      return {'success': false, 'error': 'Booking not found.'};
+    }
+    try {
+      final requests = await _apiService.fetchCancellationRequests(id);
+      return {'success': true, 'data': requests};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to load cancellation requests. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// GET /api/v1/bookings/{id}/collection — pickup status for a READY order.
+  Future<Map<String, dynamic>> fetchCollection({
+    required String bookingId,
+  }) async {
+    final id = bookingId.trim();
+    if (id.isEmpty) {
+      return {'success': false, 'error': 'Booking not found.'};
+    }
+    try {
+      final collection = await _apiService.fetchCollection(id);
+      return {'success': true, 'data': collection};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to load pickup details. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  static String _newIdempotencyKey(String bookingId) {
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final suffix = _random.nextInt(1 << 32).toRadixString(36);
+    return 'cancel-$bookingId-$timestamp-$suffix';
+  }
+}
