@@ -3035,4 +3035,79 @@ void main() {
       '₹0.00',
     );
   });
+
+  testWidgets('a review item quantity can be typed and nudged',
+      (tester) async {
+    final fake = _FakeFoodService(menus: [
+      _pub('pub_b', 'BREAKFAST', [_dosa]),
+    ]);
+    await tester.pumpWidget(
+      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    );
+    await tester.pumpAndSettle();
+
+    // Dosa ×3 on the order page (3 × ₹25.50 = ₹76.50).
+    await _selectMealQty(tester, 'Breakfast', 3);
+    await _openReview(tester);
+    expect(find.text('Masala Dosa × 3'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('review_total'))).data,
+      '₹76.50',
+    );
+
+    // Type the exact quantity: 3 → 2, no stepping required.
+    await _tap(
+      tester,
+      find.byKey(
+          Key('review_item_edit_${_dateKey(_today())}_BREAKFAST_pit_1')),
+    );
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('edit_qty_field')),
+        matching: find.byType(TextField),
+      ),
+      '2',
+    );
+    await tester.tap(find.byKey(const Key('edit_qty_confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('Masala Dosa × 2'), findsOneWidget);
+    expect(find.text('Masala Dosa × 3'), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('review_total'))).data,
+      '₹51.00',
+    );
+
+    // Nudge with the stepper: + then −.
+    await _tap(
+      tester,
+      find.byKey(
+          Key('review_item_plus_${_dateKey(_today())}_BREAKFAST_pit_1')),
+    );
+    expect(find.text('Masala Dosa × 3'), findsOneWidget);
+    await _tap(
+      tester,
+      find.byKey(
+          Key('review_item_minus_${_dateKey(_today())}_BREAKFAST_pit_1')),
+    );
+    expect(find.text('Masala Dosa × 2'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('review_total'))).data,
+      '₹51.00',
+    );
+
+    // The stepper stops at one — removing the line is the ✕'s job.
+    await _tap(
+      tester,
+      find.byKey(
+          Key('review_item_minus_${_dateKey(_today())}_BREAKFAST_pit_1')),
+    );
+    expect(find.text('Masala Dosa × 1'), findsOneWidget);
+    await _tap(
+      tester,
+      find.byKey(
+          Key('review_item_minus_${_dateKey(_today())}_BREAKFAST_pit_1')),
+    );
+    expect(find.text('Masala Dosa × 1'), findsOneWidget);
+    expect(_reviewCardCount(tester), 1);
+  });
 }

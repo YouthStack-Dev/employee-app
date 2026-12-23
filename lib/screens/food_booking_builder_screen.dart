@@ -808,6 +808,75 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     setPageState(() {});
   }
 
+  /// Sets an item's exact quantity from the review page (1..100). The ✕
+  /// control removes the line; the stepper never drops below one.
+  void _setReviewItemQty(
+    DateTime date,
+    String meal,
+    String itemId,
+    int quantity,
+    StateSetter setPageState,
+  ) {
+    if (itemId.isEmpty) return;
+    setState(() {
+      final perMeal = _byDate[_dateKey(date)]?.quantities[meal];
+      if (perMeal == null) return;
+      perMeal[itemId] = quantity.clamp(1, 100);
+    });
+    setPageState(() {});
+  }
+
+  /// "Edit quantity" dialog for one review line — type the exact number
+  /// (e.g. 10 → 2) instead of stepping all the way down.
+  Future<void> _editReviewItemQty(
+    DateTime date,
+    String meal,
+    String itemId,
+    String itemName,
+    int current,
+    StateSetter setPageState,
+  ) async {
+    final updated = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => _EditQuantityDialog(
+        itemName: itemName,
+        current: current,
+      ),
+    );
+    if (updated != null && mounted) {
+      _setReviewItemQty(date, meal, itemId, updated, setPageState);
+    }
+  }
+
+  /// Compact [−]/[+] control used on the review page item rows.
+  Widget _reviewStepButton({
+    required Key key,
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      key: key,
+      borderRadius: BorderRadius.circular(8),
+      onTap: enabled ? onTap : null,
+      child: Container(
+        width: 26,
+        height: 26,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: enabled ? FoodColors.blue600 : FoodColors.slate200,
+          ),
+        ),
+        child: Icon(
+          icon,
+          size: 15,
+          color: enabled ? FoodColors.blue700 : FoodColors.slate300,
+        ),
+      ),
+    );
+  }
+
   /// The pre-submission review page: one card per (date, meal) combination,
   /// the summary, the helper note, and the Confirm action.
   ///
@@ -976,11 +1045,50 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      '${item.itemName ?? 'Item'} × ${qty(item)}',
-                      style: FxText.body(color: FoodColors.slate800),
+                    child: GestureDetector(
+                      key: Key(
+                          'review_item_edit_${dateKey}_${meal}_${item.id ?? ''}'),
+                      onTap: () => _editReviewItemQty(
+                        date,
+                        meal,
+                        item.id ?? '',
+                        item.itemName ?? 'Item',
+                        qty(item),
+                        setPageState,
+                      ),
+                      child: Text(
+                        '${item.itemName ?? 'Item'} × ${qty(item)}',
+                        style: FxText.body(color: FoodColors.slate800),
+                      ),
                     ),
                   ),
+                  _reviewStepButton(
+                    key: Key(
+                        'review_item_minus_${dateKey}_${meal}_${item.id ?? ''}'),
+                    icon: Icons.remove_rounded,
+                    enabled: qty(item) > 1,
+                    onTap: () => _setReviewItemQty(
+                      date,
+                      meal,
+                      item.id ?? '',
+                      qty(item) - 1,
+                      setPageState,
+                    ),
+                  ),
+                  _reviewStepButton(
+                    key: Key(
+                        'review_item_plus_${dateKey}_${meal}_${item.id ?? ''}'),
+                    icon: Icons.add_rounded,
+                    enabled: qty(item) < 100,
+                    onTap: () => _setReviewItemQty(
+                      date,
+                      meal,
+                      item.id ?? '',
+                      qty(item) + 1,
+                      setPageState,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Text(
                     '₹${_money(qty(item) * _priceOf(item))}',
                     style: FxText.titleSm(color: FoodColors.slate900),
@@ -2245,6 +2353,106 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 leadingIcon: Icons.refresh_rounded,
                 onPressed: onRetry),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Edit quantity" dialog for one review line. Owns its [TextEditingController]
+/// so it is disposed with the dialog, after its exit animation completes.
+class _EditQuantityDialog extends StatefulWidget {
+  const _EditQuantityDialog({
+    required this.itemName,
+    required this.current,
+  });
+
+  final String itemName;
+  final int current;
+
+  @override
+  State<_EditQuantityDialog> createState() => _EditQuantityDialogState();
+}
+
+class _EditQuantityDialogState extends State<_EditQuantityDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: '${widget.current}');
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = int.tryParse(_controller.text.trim());
+    Navigator.pop(context, value == null || value < 1 ? widget.current : value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.all(20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Edit quantity',
+                  style: FxText.headlineSm(color: FoodColors.slate900)),
+              const SizedBox(height: 4),
+              Text(widget.itemName,
+                  style: FxText.bodySm(color: FoodColors.slate500)),
+              const SizedBox(height: 16),
+              FxTextField(
+                key: const Key('edit_qty_field'),
+                controller: _controller,
+                keyboardType: TextInputType.number,
+                hint: 'Quantity',
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: FoodColors.slate700,
+                        side: const BorderSide(color: FoodColors.slate200),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton(
+                      key: const Key('edit_qty_confirm'),
+                      onPressed: _submit,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: FoodColors.blue600,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      child: const Text('Update'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
