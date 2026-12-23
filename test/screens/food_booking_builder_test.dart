@@ -2804,6 +2804,48 @@ void main() {
     expect(find.byIcon(Icons.remove_rounded), findsOneWidget);
   });
 
+  testWidgets('long item descriptions clamp to two lines and expand on tap',
+      (tester) async {
+    const longDescription =
+        'Slow-cooked black lentils simmered overnight with tomato, ginger, '
+        'garlic and a gentle blend of warming spices, finished with butter '
+        'and cream and served hot with jeera rice or naan from the office '
+        'kitchen.';
+    const longItem = PublicationItem(
+      id: 'pit_long',
+      menuItemId: 'mi_dal',
+      itemName: 'Dal Makhani',
+      description: longDescription,
+      price: '₹90.00',
+      isAvailable: true,
+      dietaryType: 'VEG',
+    );
+    final fake = _FakeFoodService(menus: [
+      _pub('pub_l', 'LUNCH', [longItem]),
+    ]);
+    await tester.pumpWidget(
+      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    );
+    await tester.pumpAndSettle();
+
+    final desc = find.text(longDescription);
+    expect(desc, findsOneWidget);
+    // Clamped to two lines with an ellipsis while collapsed.
+    final collapsed = tester.widget<Text>(desc);
+    expect(collapsed.maxLines, 2);
+    expect(collapsed.overflow, TextOverflow.ellipsis);
+
+    // Tapping the description reveals the full text.
+    await _tap(tester, desc);
+    final expanded = tester.widget<Text>(desc);
+    expect(expanded.maxLines, isNull);
+    expect(expanded.overflow, isNull);
+
+    // Tapping again collapses it back.
+    await _tap(tester, desc);
+    expect(tester.widget<Text>(desc).maxLines, 2);
+  });
+
   testWidgets('successful results show the booking meta and box code card',
       (tester) async {
     final fake = _FakeFoodService(menus: [

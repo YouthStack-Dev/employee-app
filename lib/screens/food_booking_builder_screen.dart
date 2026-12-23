@@ -128,6 +128,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   /// booked keys are kept and no new bookings are assumed.
   String? _bookingsError;
 
+  /// Item ids whose long description is currently expanded to full text.
+  final Set<String> _expandedDescriptions = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -1964,6 +1967,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     final qty = _qty(meal, item.id ?? '');
     final isVeg = (item.dietaryType ?? '').toUpperCase() == 'VEG';
     final description = (item.description ?? '').trim();
+    final itemId = item.id ?? '';
+    final descExpanded = _expandedDescriptions.contains(itemId);
     final price = item.price == null ? '' : '₹${_money(_priceOf(item))}';
 
     return Container(
@@ -2001,9 +2006,22 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 ),
                 if (description.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  Text(
-                    description,
-                    style: FxText.bodySm(color: FoodColors.slate500),
+                  // Long descriptions clamp to two lines — tap to read the
+                  // full text or collapse it again.
+                  GestureDetector(
+                    key: Key('item_desc_$itemId'),
+                    onTap: () => setState(() {
+                      if (!_expandedDescriptions.remove(itemId)) {
+                        _expandedDescriptions.add(itemId);
+                      }
+                    }),
+                    child: Text(
+                      description,
+                      maxLines: descExpanded ? null : 2,
+                      overflow:
+                          descExpanded ? null : TextOverflow.ellipsis,
+                      style: FxText.bodySm(color: FoodColors.slate500),
+                    ),
                   ),
                 ],
                 if (price.isNotEmpty) ...[
