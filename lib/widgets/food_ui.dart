@@ -71,6 +71,20 @@ class FoodColors {
   static const Color sky700 = Color(0xFF0369A1);
 }
 
+/// MealFleet wall-clock times ("HH:MM[:SS]") formatted like "8:00 AM".
+String foodClockLabel(String? value) {
+  if (value == null || value.isEmpty) return '—';
+  final parts = value.split(':');
+  final hour = int.tryParse(parts[0]);
+  if (hour == null) return value;
+  final minute = parts.length > 1
+      ? (int.tryParse(parts[1]) ?? 0).toString().padLeft(2, '0')
+      : '00';
+  final suffix = hour >= 12 ? 'PM' : 'AM';
+  final h12 = hour % 12 == 0 ? 12 : hour % 12;
+  return '$h12:$minute $suffix';
+}
+
 /// Order Food / My Bookings capsule tab, matching the web shell's pill tabs.
 class FoodShellTab extends StatelessWidget {
   const FoodShellTab({

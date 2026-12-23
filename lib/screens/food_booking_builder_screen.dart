@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../constants/app_theme.dart';
 import '../models/food_booking_model.dart';
+import '../models/food_config_model.dart';
 import '../models/food_menu_model.dart';
 import '../services/food_service.dart';
 import '../widgets/food_ui.dart';
@@ -131,6 +132,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   /// Item ids whose long description is currently expanded to full text.
   final Set<String> _expandedDescriptions = <String>{};
 
+  /// Delivery windows per meal type ("8:00 AM – 9:30 AM"), shown with each
+  /// meal heading so employees know when the meal reaches the desk.
+  final Map<String, ActiveDeliveryWindow> _deliveryWindows =
+      <String, ActiveDeliveryWindow>{};
+
   @override
   void initState() {
     super.initState();
@@ -142,7 +148,26 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _load(_activeDate);
       _loadBookings();
+      _loadDeliveryWindows();
     });
+  }
+
+  /// Fetches the configured delivery windows once so each meal heading can
+  /// show when the meal is delivered. Failures are silent — the headings
+  /// simply stay without timings.
+  Future<void> _loadDeliveryWindows() async {
+    final result = await _foodService.fetchActiveDeliveryWindows();
+    if (!mounted || result['success'] != true) return;
+    final data = result['data'];
+    if (data is! List) return;
+    final windows = <String, ActiveDeliveryWindow>{};
+    for (final row in data.whereType<ActiveDeliveryWindow>()) {
+      final meal = (row.mealType ?? '').trim().toUpperCase();
+      if (meal.isNotEmpty) windows[meal] = row;
+    }
+    setState(() => _deliveryWindows
+      ..clear()
+      ..addAll(windows));
   }
 
   String get _activeKey => _dateKey(_activeDate);
@@ -2051,6 +2076,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     final publications = _publicationsFor(_sel, mealType);
     final itemCount =
         publications.fold<int>(0, (sum, p) => sum + p.items.length);
+    final window = _deliveryWindows[mealType];
     return SizedBox(
       width: double.infinity,
       key: Key('meal_section_$mealType'),
@@ -2085,6 +2111,31 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               ],
             ],
           ),
+          // When the meal reaches the desk (configured delivery window).
+          if (window != null) ...[
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: FoodColors.sky50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: FoodColors.sky100),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.schedule_rounded,
+                      size: 12, color: FoodColors.sky600),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Delivery ${foodClockLabel(window.windowStart)} – '
+                    '${foodClockLabel(window.windowEnd)}',
+                    style: FxText.bodySm(color: FoodColors.sky700),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (_isMealFullyBooked(_activeKey, mealType, _sel)) ...[
             const SizedBox(height: 6),
             Text(

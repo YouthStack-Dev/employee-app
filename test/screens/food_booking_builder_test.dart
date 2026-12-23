@@ -61,6 +61,9 @@ class _FakeFoodService implements FoodService {
   /// that switching between dates never issues a duplicate request.
   final List<String> requestedDates = [];
 
+  /// Delivery windows returned by fetchActiveDeliveryWindows.
+  List<ActiveDeliveryWindow> windows = const <ActiveDeliveryWindow>[];
+
   @override
   Future<Map<String, dynamic>> fetchPublishedMenus({
     required String serviceDate,
@@ -104,7 +107,7 @@ class _FakeFoodService implements FoodService {
   Future<Map<String, dynamic>> fetchActiveDeliveryWindows({
     String? officeId,
   }) async =>
-      {'success': true, 'data': <ActiveDeliveryWindow>[]};
+      {'success': true, 'data': windows};
 
   @override
   Future<Map<String, dynamic>> createBooking({
@@ -3116,5 +3119,41 @@ void main() {
       tester.widget<Text>(find.byKey(const Key('review_total'))).data,
       '₹0.00',
     );
+  });
+
+  testWidgets('each meal heading shows its delivery window timing',
+      (tester) async {
+    final fake = _FakeFoodService(menus: [
+      _pub('pub_b', 'BREAKFAST', [_dosa]),
+    ])
+      ..windows = const [
+        ActiveDeliveryWindow(
+          officeId: 'OFF1',
+          mealType: 'BREAKFAST',
+          windowStart: '08:00',
+          windowEnd: '09:30',
+        ),
+        ActiveDeliveryWindow(
+          officeId: 'OFF1',
+          mealType: 'LUNCH',
+          windowStart: '12:30',
+          windowEnd: '14:00',
+        ),
+        ActiveDeliveryWindow(
+          officeId: 'OFF1',
+          mealType: 'DINNER',
+          windowStart: '19:30',
+          windowEnd: '20:30',
+        ),
+      ];
+    await tester.pumpWidget(
+      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    );
+    await tester.pumpAndSettle();
+
+    // All three meal headings carry their delivery window timing.
+    expect(find.text('Delivery 8:00 AM – 9:30 AM'), findsOneWidget);
+    expect(find.text('Delivery 12:30 PM – 2:00 PM'), findsOneWidget);
+    expect(find.text('Delivery 7:30 PM – 8:30 PM'), findsOneWidget);
   });
 }
