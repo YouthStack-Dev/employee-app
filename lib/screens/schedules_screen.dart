@@ -24,6 +24,7 @@ import 'booking_details_screen.dart';
 import 'chat_screen.dart';
 import 'create_booking_screen.dart';
 import 'edit_booking_screen.dart';
+import 'food_booking_builder_screen.dart';
 import 'my_addresses_screen.dart';
 import 'nodal_scan_screen.dart';
 import 'personal_details_screen.dart';
@@ -42,7 +43,7 @@ class SchedulesScreen extends StatefulWidget {
 }
 
 class _SchedulesScreenState extends State<SchedulesScreen> {
-  int _bottomIndex = 0; // 0 bookings (default), 1 profile
+  int _bottomIndex = 0; // 0 bookings (default), 1 food, 2 profile
   int _segmentIndex = 0; // 0 upcoming, 1 past
   bool _isActiveCardExpanded = true;
   DateTime _selectedHistoryDate = DateTime.now();
@@ -401,7 +402,14 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     return Scaffold(
       backgroundColor: FxColors.background,
       extendBody: true,
-      body: SafeArea(bottom: false, child: _bottomIndex == 1 ? _buildProfilePage() : (_segmentIndex == 0 ? _buildUpcoming() : _buildPast())),
+      body: SafeArea(
+        bottom: false,
+        child: _bottomIndex == 2
+            ? _buildProfilePage()
+            : (_bottomIndex == 1
+                ? const FoodBookingBuilderScreen()
+                : (_segmentIndex == 0 ? _buildUpcoming() : _buildPast())),
+      ),
       bottomSheet: (successBanner == null && orgSwitchBanner == null)
           ? null
           : Material(
@@ -420,7 +428,8 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
               ),
             ),
       bottomNavigationBar: _appBottomNav(),
-      floatingActionButton: _bottomIndex == 1 ? null : Column(
+      floatingActionButton: _bottomIndex == 0
+          ? Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -467,7 +476,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
               ),
             ),
         ],
-      ),
+          ) : null,
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
     );
   }
@@ -1081,6 +1090,14 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           Expanded(
             child: _bottomNavItem(
               index: 1,
+              icon: Icons.restaurant_rounded,
+              label: 'Food',
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _bottomNavItem(
+              index: 2,
               icon: Icons.person_rounded,
               label: 'Profile',
             ),

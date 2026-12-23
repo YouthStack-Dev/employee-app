@@ -41,4 +41,15 @@ class ApiConstants {
   // Nodal (QR onboarding) endpoints
   static const String nodalScan = '/api/v1/app/employee/nodal/scan';
   static const String nodalAssignment = '/api/v1/app/employee/nodal/assignment';
+
+  // Food (MealFleet) — independent backend at
+  // https://api.meal.mltcorporatesolutions.com (separate base URL, Bearer-only,
+  // no X-Tenant-Id). Stage 1: employee read-only endpoints only.
+  static const String foodBaseUrl = 'https://api.meal.mltcorporatesolutions.com';
+  static const String foodSession = '/api/v1/session';
+  static const String foodPublishedMenus = '/api/v1/menus/published';
+  static const String foodMenuAvailability = '/api/v1/menus/availability';
+  static const String foodBookings = '/api/v1/bookings';
+  static const String foodDeliveryWindowsActive =
+      '/api/v1/food-config/delivery-windows/active';
 }
