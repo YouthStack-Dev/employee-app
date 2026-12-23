@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:employee_flutter/models/food_booking_model.dart';
+import 'package:employee_flutter/models/food_cancellation_request_model.dart';
+import 'package:employee_flutter/models/food_collection_model.dart';
 import 'package:employee_flutter/models/food_config_model.dart';
 import 'package:employee_flutter/models/food_menu_model.dart';
 import 'package:employee_flutter/models/food_session_model.dart';
@@ -25,6 +27,7 @@ class _QueueAdapter implements HttpClientAdapter {
   final List<String> capturedUris = <String>[];
   final List<String> capturedMethods = <String>[];
   final List<String?> capturedBodies = <String?>[];
+  final List<Map<String, String>> capturedHeaders = <Map<String, String>>[];
   int callCount = 0;
 
   @override
@@ -35,6 +38,10 @@ class _QueueAdapter implements HttpClientAdapter {
   ) async {
     capturedUris.add(options.uri.toString());
     capturedMethods.add(options.method);
+    capturedHeaders.add({
+      for (final entry in options.headers.entries)
+        entry.key.toString(): entry.value.toString(),
+    });
     final bytes = requestStream == null
         ? <int>[]
         : await requestStream.fold<List<int>>(
@@ -456,6 +463,119 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('access_token'), 'test-token');
       expect(prefs.getString('refresh_token'), isNull);
+    });
+  });
+
+  group('cancellation and collection', () {
+    const requestBody = <String, dynamic>{
+      'id': 'cr_1',
+      'booking_id': 'bk_1',
+      'employee_id': 'EMP001',
+      'reason': 'Out of office',
+      'status': 'PENDING',
+      'vendor_response': null,
+      'refund_id': null,
+      'requested_at': '2026-12-18T10:00:00Z',
+      'reviewed_at': null,
+    };
+
+    test('cancelBooking POSTs direct cancel and parses the cancelled booking',
+        () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<String, dynamic>{
+          'id': 'bk_1',
+          'status': 'CANCELLED',
+          'total_amount': '51.00',
+        }),
+      ]);
+
+      final result =
+          await _serviceWith(adapter).cancelBooking(bookingId: 'bk_1');
+
+      expect(result['success'], isTrue);
+      final booking = result['data'] as FoodBooking;
+      expect(booking.status, 'CANCELLED');
+      expect(adapter.capturedMethods.single, 'POST');
+      expect(adapter.capturedUris.single,
+          endsWith('/api/v1/bookings/bk_1/cancel'));
+    });
+
+    test('cancelBooking rejects a blank id without a network call', () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<dynamic>[]),
+      ]);
+      final result =
+          await _serviceWith(adapter).cancelBooking(bookingId: '  ');
+      expect(result['success'], isFalse);
+      expect(result['error'], isA<String>());
+      expect(adapter.callCount, 0);
+    });
+
+    test('requestCancellation validates reason and sends Idempotency-Key',
+        () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(requestBody),
+      ]);
+
+      final shortReason = await _serviceWith(adapter).requestCancellation(
+        bookingId: 'bk_1',
+        reason: ' x ',
+      );
+      expect(shortReason['success'], isFalse);
+      expect(adapter.callCount, 0);
+
+      final result = await _serviceWith(adapter).requestCancellation(
+        bookingId: 'bk_1',
+        reason: 'Out of office',
+      );
+      expect(result['success'], isTrue);
+      final request = result['data'] as FoodCancellationRequest;
+      expect(request.status, 'PENDING');
+      expect(adapter.capturedMethods.single, 'POST');
+      expect(adapter.capturedUris.single,
+          endsWith('/api/v1/bookings/bk_1/cancellation-requests'));
+      expect(jsonDecode(adapter.capturedBodies.single!),
+          {'reason': 'Out of office'});
+      final key = adapter.capturedHeaders.single['Idempotency-Key'];
+      expect(key, isNotNull);
+      expect(key, startsWith('cancel-bk_1-'));
+    });
+
+    test('requestCancellation forwards an explicit Idempotency-Key', () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(requestBody),
+      ]);
+      await _serviceWith(adapter).requestCancellation(
+        bookingId: 'bk_1',
+        reason: 'Out of office',
+        idempotencyKey: 'my-key',
+      );
+      expect(adapter.capturedHeaders.single['Idempotency-Key'], 'my-key');
+    });
+
+    test('fetchCancellationRequests and fetchCollection parse responses',
+        () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<dynamic>[requestBody]),
+        _ResponseSpec(<String, dynamic>{
+          'booking_id': 'bk_1',
+          'status': 'COLLECTED',
+          'collected_at': '2026-12-20T12:40:00Z',
+        }),
+      ]);
+
+      final requests =
+          await _serviceWith(adapter).fetchCancellationRequests(bookingId: 'bk_1');
+      expect(requests['success'], isTrue);
+      final rows = requests['data'] as List<FoodCancellationRequest>;
+      expect(rows.single.status, 'PENDING');
+
+      final collection =
+          await _serviceWith(adapter).fetchCollection(bookingId: 'bk_1');
+      expect(collection['success'], isTrue);
+      final details = collection['data'] as FoodCollection;
+      expect(details.status, 'COLLECTED');
+      expect(details.collectedAt, '2026-12-20T12:40:00Z');
     });
   });
 }

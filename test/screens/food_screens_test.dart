@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 
 import 'package:employee_flutter/models/food_booking_model.dart';
+import 'package:employee_flutter/models/food_cancellation_request_model.dart';
+import 'package:employee_flutter/models/food_collection_model.dart';
 import 'package:employee_flutter/models/food_config_model.dart';
 import 'package:employee_flutter/models/food_menu_model.dart';
 import 'package:employee_flutter/screens/food_bookings_screen.dart';
@@ -79,6 +81,32 @@ class _FakeFoodService implements FoodService {
     String? beneficiaryEmployeeId,
   }) async =>
       {'success': false, 'error': 'Not supported in widget tests'};
+
+  @override
+  Future<Map<String, dynamic>> cancelBooking({
+    required String bookingId,
+  }) async =>
+      {'success': true, 'data': FoodBooking.fromJson(const {})};
+
+  @override
+  Future<Map<String, dynamic>> requestCancellation({
+    required String bookingId,
+    required String reason,
+    String? idempotencyKey,
+  }) async =>
+      {'success': true, 'data': const FoodCancellationRequest()};
+
+  @override
+  Future<Map<String, dynamic>> fetchCancellationRequests({
+    required String bookingId,
+  }) async =>
+      {'success': true, 'data': <FoodCancellationRequest>[]};
+
+  @override
+  Future<Map<String, dynamic>> fetchCollection({
+    required String bookingId,
+  }) async =>
+      {'success': true, 'data': const FoodCollection()};
 }
 
 /// Calendar date [offset] days from today, as a `yyyy-MM-dd` service date.
@@ -336,14 +364,14 @@ void main() {
       expect(find.byKey(const Key('filter_all')), findsOneWidget);
       expect(find.byKey(const Key('filter_refresh')), findsOneWidget);
 
-      // Exactly one pill carries the solid #2554FF active colour, and it
+      // Exactly one pill carries the solid #4C40DF active colour, and it
       // is the Upcoming pill.
       Finder solidActive() => find.byWidgetPredicate(
             (w) =>
                 w is Container &&
                 w.decoration is BoxDecoration &&
                 (w.decoration as BoxDecoration).color ==
-                    const Color(0xFF2554FF),
+                    const Color(0xFF4C40DF),
           );
       expect(solidActive().evaluate(), hasLength(1));
       expect(
@@ -528,8 +556,8 @@ void main() {
 
       final confirmed =
           tester.widget<FxPill>(find.widgetWithText(FxPill, 'Confirmed'));
-      expect(confirmed.color, const Color(0xFF2554FF));
-      expect(confirmed.background, const Color(0x1A2554FF));
+      expect(confirmed.color, const Color(0xFF4C40DF));
+      expect(confirmed.background, const Color(0x1A4C40DF));
 
       final pending = tester.widget<FxPill>(
         find.widgetWithText(FxPill, 'Pending payment'),
@@ -543,6 +571,7 @@ void main() {
       expect(cancelled.background, const Color(0x1AF43F5E));
 
       // Unknown status: neutral styling with a title-cased label.
+      await tester.scrollUntilVisible(find.text('Some Other'), 200);
       final unknown =
           tester.widget<FxPill>(find.widgetWithText(FxPill, 'Some Other'));
       expect(unknown.color, const Color(0xFF74777A));
@@ -560,7 +589,8 @@ void main() {
 
       expect(find.text('CANCELLED'), findsOneWidget);
       expect(find.text('Cancelled'), findsOneWidget);
-      expect(find.text('Cancel'), findsNothing);
+      expect(find.byKey(const Key('cancel_booking_cxl00001')), findsNothing);
+      expect(find.byKey(const Key('cancel_booking_cnf00001')), findsOneWidget);
       expect(find.widgetWithText(FxPrimaryButton, 'Cancel'), findsNothing);
       expect(find.text('Confirmed'), findsOneWidget);
     });

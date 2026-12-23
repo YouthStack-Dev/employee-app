@@ -213,7 +213,7 @@ void main() {
 
     expect(error.response?.statusCode, 401);
     expect(FoodApiError.resolve(error),
-        'Fleet identity is not authorized for MealFleet');
+        "Your account isn't authorized for the Food service.");
   });
 
   test('surfaces another structured authentication error', () async {
@@ -246,7 +246,8 @@ void main() {
       _serviceWith(adapter).dio.get(ApiConstants.foodSession),
     );
 
-    expect(FoodApiError.resolve(error), 'INVALID_FOOD_IDENTITY');
+    expect(FoodApiError.resolve(error),
+        "Your account isn't authorized for the Food service.");
   });
 
   test('falls back to the status copy when a structured body is malformed',
@@ -407,6 +408,115 @@ void main() {
       final message = FoodApiError.resolve(error);
       expect(message, contains('quantity'));
       expect(message, contains('ensure this value is less than or equal to 100'));
+    });
+  });
+
+  group('cancellation and collection endpoints', () {
+    const bookingBody = <String, dynamic>{
+      'id': 'bk_1',
+      'status': 'CANCELLED',
+      'total_amount': '51.00',
+    };
+    const requestBody = <String, dynamic>{
+      'id': 'cr_1',
+      'booking_id': 'bk_1',
+      'employee_id': 'EMP001',
+      'reason': 'Out of office',
+      'status': 'PENDING',
+      'vendor_response': null,
+      'refund_id': null,
+      'requested_at': '2026-12-18T10:00:00Z',
+      'reviewed_at': null,
+    };
+    const collectionBody = <String, dynamic>{
+      'booking_id': 'bk_1',
+      'status': 'PENDING',
+      'service_date': '2026-12-20',
+      'meal_type': 'LUNCH',
+      'collection_deadline': '2026-12-20T14:00:00Z',
+      'grace_period_minutes': 15,
+    };
+
+    test('cancelBooking POSTs to /bookings/{id}/cancel with no body', () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(bookingBody),
+      ]);
+      final booking = await _serviceWith(adapter).cancelBooking('bk_1');
+      expect(adapter.capturedMethods.single, 'POST');
+      expect(adapter.capturedUris.single,
+          '${ApiConstants.foodBaseUrl}/api/v1/bookings/bk_1/cancel');
+      expect(adapter.capturedBodies.single, isNull);
+      expect(booking.status, 'CANCELLED');
+    });
+
+    test('requestCancellation POSTs reason and Idempotency-Key header',
+        () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(requestBody),
+      ]);
+      final request = await _serviceWith(adapter).requestCancellation(
+        bookingId: 'bk_1',
+        reason: 'Out of office',
+        idempotencyKey: 'cancel-key-1',
+      );
+      expect(adapter.capturedMethods.single, 'POST');
+      expect(
+        adapter.capturedUris.single,
+        '${ApiConstants.foodBaseUrl}/api/v1/bookings/bk_1/cancellation-requests',
+      );
+      expect(jsonDecode(adapter.capturedBodies.single!),
+          <String, dynamic>{'reason': 'Out of office'});
+      expect(adapter.capturedHeaders.single['Idempotency-Key'], 'cancel-key-1');
+      expect(adapter.capturedHeaders.single['Authorization'],
+          'Bearer test-token');
+      expect(request.status, 'PENDING');
+      expect(request.id, 'cr_1');
+    });
+
+    test('fetchCancellationRequests GETs the booking request history',
+        () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<dynamic>[requestBody]),
+      ]);
+      final rows = await _serviceWith(adapter)
+          .fetchCancellationRequests('bk_1');
+      expect(adapter.capturedMethods.single, 'GET');
+      expect(
+        adapter.capturedUris.single,
+        '${ApiConstants.foodBaseUrl}/api/v1/bookings/bk_1/cancellation-requests',
+      );
+      expect(rows, hasLength(1));
+      expect(rows.first.reason, 'Out of office');
+    });
+
+    test('fetchCollection GETs pickup details', () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(collectionBody),
+      ]);
+      final collection =
+          await _serviceWith(adapter).fetchCollection('bk_1');
+      expect(adapter.capturedMethods.single, 'GET');
+      expect(adapter.capturedUris.single,
+          '${ApiConstants.foodBaseUrl}/api/v1/bookings/bk_1/collection');
+      expect(collection.status, 'PENDING');
+      expect(collection.gracePeriodMinutes, 15);
+    });
+
+    test('maps known MealFleet cancellation error codes to friendly copy',
+        () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<String, dynamic>{
+          'detail': <String, dynamic>{
+            'code': 'FOOD_CANCELLATION_CUTOFF_PASSED',
+            'message': 'raw backend message',
+          },
+        }, statusCode: 409),
+      ]);
+      final error = await _captureDioError(
+        _serviceWith(adapter).cancelBooking('bk_1'),
+      );
+      expect(FoodApiError.resolve(error),
+          'The cancellation cutoff has passed.');
     });
   });
 }

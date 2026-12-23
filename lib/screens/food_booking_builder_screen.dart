@@ -1408,6 +1408,16 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
       child: Row(
         children: [
+          if (Navigator.canPop(context)) ...[
+            IconButton(
+              key: const Key('food_builder_back'),
+              tooltip: 'Back',
+              icon: const Icon(Icons.arrow_back_rounded,
+                  color: FxColors.primary),
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            const SizedBox(width: 4),
+          ],
           Expanded(
             child: _tab(
               label: 'Order Food',

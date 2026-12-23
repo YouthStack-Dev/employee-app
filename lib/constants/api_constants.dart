@@ -44,7 +44,8 @@ class ApiConstants {
 
   // Food (MealFleet) — independent backend at
   // https://api.meal.mltcorporatesolutions.com (separate base URL, Bearer-only,
-  // no X-Tenant-Id). Stage 1: employee read-only endpoints only.
+  // no X-Tenant-Id). Session lifecycle stays with the Fleet client (no refresh
+  // or forced logout on MealFleet 401s).
   static const String foodBaseUrl = 'https://api.meal.mltcorporatesolutions.com';
   static const String foodSession = '/api/v1/session';
   static const String foodPublishedMenus = '/api/v1/menus/published';
@@ -52,4 +53,11 @@ class ApiConstants {
   static const String foodBookings = '/api/v1/bookings';
   static const String foodDeliveryWindowsActive =
       '/api/v1/food-config/delivery-windows/active';
+
+  static String foodBookingCancel(String bookingId) =>
+      '/api/v1/bookings/${Uri.encodeComponent(bookingId)}/cancel';
+  static String foodBookingCancellationRequests(String bookingId) =>
+      '/api/v1/bookings/${Uri.encodeComponent(bookingId)}/cancellation-requests';
+  static String foodBookingCollection(String bookingId) =>
+      '/api/v1/bookings/${Uri.encodeComponent(bookingId)}/collection';
 }

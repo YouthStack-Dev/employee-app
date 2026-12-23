@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:employee_flutter/constants/app_theme.dart';
 import 'package:employee_flutter/models/food_booking_model.dart';
+import 'package:employee_flutter/models/food_cancellation_request_model.dart';
+import 'package:employee_flutter/models/food_collection_model.dart';
 import 'package:employee_flutter/models/food_config_model.dart';
 import 'package:employee_flutter/models/food_menu_model.dart';
 import 'package:employee_flutter/models/food_session_model.dart';
@@ -121,6 +123,30 @@ class _FakeFoodService implements FoodService {
     return bookingResults[publicationId] ??
         {'success': true, 'data': FoodBooking.fromJson(const {})};
   }
+
+  @override
+  Future<Map<String, dynamic>> cancelBooking({required String bookingId}) async =>
+      {'success': true, 'data': FoodBooking.fromJson(const {})};
+
+  @override
+  Future<Map<String, dynamic>> requestCancellation({
+    required String bookingId,
+    required String reason,
+    String? idempotencyKey,
+  }) async =>
+      {'success': true, 'data': const FoodCancellationRequest()};
+
+  @override
+  Future<Map<String, dynamic>> fetchCancellationRequests({
+    required String bookingId,
+  }) async =>
+      {'success': true, 'data': <FoodCancellationRequest>[]};
+
+  @override
+  Future<Map<String, dynamic>> fetchCollection({
+    required String bookingId,
+  }) async =>
+      {'success': true, 'data': const FoodCollection()};
 }
 
 MenuPublication _pub(

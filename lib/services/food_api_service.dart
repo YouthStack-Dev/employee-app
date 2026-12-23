@@ -5,16 +5,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/api_constants.dart';
 import '../constants/error_messages.dart';
+import '../constants/food_constants.dart';
 import '../models/food_booking_model.dart';
 import '../models/food_booking_request.dart';
+import '../models/food_cancellation_request_model.dart';
+import '../models/food_collection_model.dart';
+import '../models/food_config_model.dart';
+import '../models/food_menu_model.dart';
+import '../models/food_session_model.dart';
 
 /// Isolated error handling for the MealFleet (Food) API.
 ///
-/// The food backend follows FastAPI conventions: a `422` response body is
-/// `{detail: [{loc, msg, type}, ...]}` — a JSON **array**, unlike the Fleet
-/// API whose `detail` is a map. This resolver decodes that shape locally so
-/// shared Fleet error handling (`ApiError` / `AppErrorMessages`) never has to
-/// change. All other status codes delegate to the existing shared mapper.
+/// MealFleet follows FastAPI conventions:
+/// - application errors: `{detail: {code, message}}`
+/// - validation errors: `{detail: [{loc, msg, type}, ...]}`
+///
+/// This resolver decodes both shapes locally so shared Fleet error handling
+/// (`ApiError` / `AppErrorMessages`) never has to change. Known application
+/// codes are mapped through [foodErrorMessages] (web parity); anything
+/// unmapped falls back to the server message, then status-code copy.
 class FoodApiError {
   FoodApiError._();
 
@@ -44,22 +53,18 @@ class FoodApiError {
       if (message != null) return message;
     }
 
+    // Structured `{detail: {...}}` and plain string `{detail: "..."}` bodies.
+    final structured = _fromDetail(data);
+    if (structured != null) return structured;
+
     if (statusCode != null && statusCode >= 400) {
-      final structured = _fromStructuredDetail(data);
-      if (structured != null) return structured;
-      return AppErrorMessages.resolve(
-        feature: 'food',
-        statusCode: statusCode,
-        fallback: fallback,
-      );
+      return AppErrorMessages.fromStatusCode(statusCode);
     }
 
     return fallback;
   }
 
   /// Decodes FastAPI `422` bodies: `{detail: [{loc, msg, type}, ...]}`.
-  /// Returns null when the body is missing or not the expected shape so the
-  /// caller can fall through to the status-code based message.
   static String? _fromValidationDetail(dynamic data) {
     if (data is! Map) return null;
     final detail = data['detail'];
@@ -93,28 +98,26 @@ class FoodApiError {
     return null;
   }
 
-  /// Extracts a user-facing message from a structured FastAPI error body
-  /// such as `{"detail": {"code": "INVALID_FOOD_IDENTITY",
-  /// "message": "Fleet identity is not authorized for MealFleet"}}`.
-  /// Prefers `message`, falls back to `code`, and returns null for missing,
-  /// malformed or empty bodies so callers fall back to status-code copy.
-  /// Never throws; only echoes server-provided strings (no tokens, tenant
-  /// ids or personal data are read here).
-  static String? _fromStructuredDetail(dynamic data) {
+  /// Extracts a user-facing message from `{detail: {...}}`. Known `code`
+  /// values map through [foodErrorMessages]; otherwise the server message or
+  /// code is used. Returns null for missing, malformed or empty bodies (and
+  /// non-string codes/messages) so callers fall back to status-code copy.
+  static String? _fromDetail(dynamic data) {
     if (data is! Map) return null;
     final detail = data['detail'];
     if (detail is! Map) return null;
 
-    final message = detail['message'];
-    if (message is String && message.trim().isNotEmpty) {
-      return message.trim();
-    }
+    final rawCode = detail['code'] ?? detail['error_code'];
+    final code = rawCode is String ? rawCode.trim() : '';
+    final rawMessage = detail['message'];
+    final message = rawMessage is String ? rawMessage.trim() : '';
 
-    final code = detail['code'];
-    if (code is String && code.trim().isNotEmpty) {
-      return code.trim();
+    if (code.isNotEmpty) {
+      final mapped = foodErrorMessages[code];
+      if (mapped != null) return mapped;
     }
-
+    if (message.isNotEmpty) return message;
+    if (code.isNotEmpty) return code;
     return null;
   }
 }
@@ -135,30 +138,189 @@ class FoodApiService {
 
   Dio get dio => _dio;
 
+  /// GET /api/v1/session — authenticated food identity + permissions.
+  Future<FoodSession> getSession() async {
+    final data = await _getObject(ApiConstants.foodSession);
+    return FoodSession.fromJson(data);
+  }
+
+  /// GET /api/v1/menus/published?service_date=YYYY-MM-DD.
+  Future<List<MenuPublication>> fetchPublishedMenus({
+    required String serviceDate,
+    String? officeId,
+  }) async {
+    final data = await _getList(
+      ApiConstants.foodPublishedMenus,
+      queryParameters: {
+        'service_date': serviceDate,
+        if (officeId != null && officeId.isNotEmpty) 'office_id': officeId,
+      },
+    );
+    return data
+        .map((item) => MenuPublication.fromJson(item))
+        .toList(growable: false);
+  }
+
+  /// GET /api/v1/menus/availability?date_from=&date_to=.
+  Future<List<MenuAvailability>> fetchMenuAvailability({
+    required String dateFrom,
+    required String dateTo,
+    String? officeId,
+  }) async {
+    final data = await _getList(
+      ApiConstants.foodMenuAvailability,
+      queryParameters: {
+        'date_from': dateFrom,
+        'date_to': dateTo,
+        if (officeId != null && officeId.isNotEmpty) 'office_id': officeId,
+      },
+    );
+    return data
+        .map((item) => MenuAvailability.fromJson(item))
+        .toList(growable: false);
+  }
+
+  /// GET /api/v1/bookings — optional `service_date` / `status` filters.
+  Future<List<FoodBooking>> fetchBookings({
+    String? serviceDate,
+    String? status,
+  }) async {
+    final data = await _getList(
+      ApiConstants.foodBookings,
+      queryParameters: {
+        if (serviceDate != null && serviceDate.isNotEmpty)
+          'service_date': serviceDate,
+        if (status != null && status.isNotEmpty) 'status': status,
+      },
+    );
+    return data
+        .map((item) => FoodBooking.fromJson(item))
+        .toList(growable: false);
+  }
+
+  /// GET /api/v1/food-config/delivery-windows/active.
+  Future<List<ActiveDeliveryWindow>> fetchActiveDeliveryWindows({
+    String? officeId,
+  }) async {
+    final data = await _getList(
+      ApiConstants.foodDeliveryWindowsActive,
+      queryParameters: {
+        if (officeId != null && officeId.isNotEmpty) 'office_id': officeId,
+      },
+    );
+    return data
+        .map((item) => ActiveDeliveryWindow.fromJson(item))
+        .toList(growable: false);
+  }
+
   /// POST /api/v1/bookings — creates **one** booking for a single
   /// publication (one date + one meal) with 1..100 items.
-  ///
-  /// Uses the existing Dio instance (Bearer header, no `X-Tenant-Id`, no
-  /// refresh/logout). Success is the spec's HTTP 201 body, parsed with the
-  /// read-side [FoodBooking] model. Non-2xx responses surface as the usual
-  /// [DioException] so [FoodApiError.resolve] keeps handling 401/422 copy;
-  /// a 2xx body that is not a JSON object is treated as a bad response so
-  /// callers retain a single error path. Never called automatically.
   Future<FoodBooking> createBooking(FoodBookingRequest request) async {
-    final response = await _dio.post(
+    final data = await _postObject(
       ApiConstants.foodBookings,
       data: request.toJson(),
     );
-    final data = response.data;
-    if ((response.statusCode == 201 || response.statusCode == 200) &&
-        data is Map) {
-      return FoodBooking.fromJson(Map<String, dynamic>.from(data));
+    return FoodBooking.fromJson(data);
+  }
+
+  /// POST /api/v1/bookings/{id}/cancel — direct cancellation for
+  /// `PENDING_PAYMENT` bookings (no body).
+  Future<FoodBooking> cancelBooking(String bookingId) async {
+    final data = await _postObject(
+      ApiConstants.foodBookingCancel(bookingId),
+    );
+    return FoodBooking.fromJson(data);
+  }
+
+  /// POST /api/v1/bookings/{id}/cancellation-requests — vendor-reviewed
+  /// cancellation for `CONFIRMED` bookings. Requires a reason and an
+  /// `Idempotency-Key` header.
+  Future<FoodCancellationRequest> requestCancellation({
+    required String bookingId,
+    required String reason,
+    required String idempotencyKey,
+  }) async {
+    final data = await _postObject(
+      ApiConstants.foodBookingCancellationRequests(bookingId),
+      data: {'reason': reason},
+      headers: {'Idempotency-Key': idempotencyKey},
+    );
+    return FoodCancellationRequest.fromJson(data);
+  }
+
+  /// GET /api/v1/bookings/{id}/cancellation-requests.
+  Future<List<FoodCancellationRequest>> fetchCancellationRequests(
+    String bookingId,
+  ) async {
+    final data = await _getList(
+      ApiConstants.foodBookingCancellationRequests(bookingId),
+    );
+    return data
+        .map((item) => FoodCancellationRequest.fromJson(item))
+        .toList(growable: false);
+  }
+
+  /// GET /api/v1/bookings/{id}/collection — pickup status for a READY order.
+  Future<FoodCollection> fetchCollection(String bookingId) async {
+    final data = await _getObject(
+      ApiConstants.foodBookingCollection(bookingId),
+    );
+    return FoodCollection.fromJson(data);
+  }
+
+  Future<List<Map<String, dynamic>>> _getList(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    final response = await _dio.get(
+      path,
+      queryParameters: queryParameters == null || queryParameters.isEmpty
+          ? null
+          : queryParameters,
+    );
+    final body = response.data;
+    if (body is! List) {
+      throw _badResponse(response, 'Unexpected response from server');
     }
-    throw DioException(
+    return body
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> _getObject(String path) async {
+    final response = await _dio.get(path);
+    return _asObject(response);
+  }
+
+  Future<Map<String, dynamic>> _postObject(
+    String path, {
+    dynamic data,
+    Map<String, dynamic>? headers,
+  }) async {
+    final response = await _dio.post(
+      path,
+      data: data,
+      options: headers == null ? null : Options(headers: headers),
+    );
+    return _asObject(response);
+  }
+
+  Map<String, dynamic> _asObject(Response<dynamic> response) {
+    final body = response.data;
+    if ((response.statusCode == 200 || response.statusCode == 201) &&
+        body is Map) {
+      return Map<String, dynamic>.from(body);
+    }
+    throw _badResponse(response, 'Unexpected response from server');
+  }
+
+  DioException _badResponse(Response<dynamic> response, String message) {
+    return DioException(
       requestOptions: response.requestOptions,
       response: response,
       type: DioExceptionType.badResponse,
-      error: 'Unexpected response from server',
+      error: message,
     );
   }
 
