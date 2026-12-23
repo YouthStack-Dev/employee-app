@@ -35,6 +35,14 @@ class FoodBookingsScreen extends StatefulWidget {
 class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
   late final FoodService _foodService;
   List<FoodBooking> _bookings = <FoodBooking>[];
+
+  /// Delivery windows per meal type — shown on the booking cards so each
+  /// booking says when its meal reaches the desk.
+  final Map<String, ActiveDeliveryWindow> _deliveryWindows =
+      <String, ActiveDeliveryWindow>{};
+
+  /// Whether the office-scoped delivery-window fallback was attempted.
+  bool _windowsOfficeFallbackTried = false;
   final Map<String, List<FoodCancellationRequest>> _requests =
       <String, List<FoodCancellationRequest>>{};
   bool _isLoading = true;
@@ -47,7 +55,42 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
   void initState() {
     super.initState();
     _foodService = widget.foodService ?? FoodService();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _fetch());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fetch();
+      _loadDeliveryWindows();
+    });
+  }
+
+  /// Delivery windows per meal type ("8:00 AM – 9:30 AM"); failures are
+  /// silent — the cards simply stay without timings.
+  Future<void> _loadDeliveryWindows({String? officeId}) async {
+    final result =
+        await _foodService.fetchActiveDeliveryWindows(officeId: officeId);
+    if (!mounted || result['success'] != true) return;
+    final data = result['data'];
+    if (data is! List) return;
+    final windows = <String, ActiveDeliveryWindow>{};
+    for (final row in data.whereType<ActiveDeliveryWindow>()) {
+      final meal = (row.mealType ?? '').trim().toUpperCase();
+      if (meal.isNotEmpty) windows[meal] = row;
+    }
+    if (windows.isEmpty && _deliveryWindows.isNotEmpty) return;
+    setState(() => _deliveryWindows
+      ..clear()
+      ..addAll(windows));
+  }
+
+  /// Some deployments scope the windows by office: retry once with a
+  /// booking's office when the tenant-wide query comes back empty.
+  void _retryDeliveryWindowsForOffice(Iterable<FoodBooking> bookings) {
+    if (_windowsOfficeFallbackTried || _deliveryWindows.isNotEmpty) return;
+    for (final booking in bookings) {
+      final officeId = (booking.officeId ?? '').trim();
+      if (officeId.isEmpty) continue;
+      _windowsOfficeFallbackTried = true;
+      _loadDeliveryWindows(officeId: officeId);
+      return;
+    }
   }
 
   Future<void> _fetch() async {
@@ -98,6 +141,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
         ..addEntries(entries);
       _error = null;
     });
+    _retryDeliveryWindowsForOffice(bookings);
   }
 
   void _setFilter(String value) {
@@ -529,6 +573,14 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
       if (shortId.isNotEmpty) 'Booking $shortId',
     ].join(' · ');
 
+    // Delivery window of this booking's meal, when configured.
+    final window =
+        _deliveryWindows[(booking.mealType ?? '').trim().toUpperCase()];
+    final deliveryTiming = window == null
+        ? null
+        : 'Delivery ${foodClockLabel(window.windowStart)} – '
+            '${foodClockLabel(window.windowEnd)}';
+
     return FxCard(
       key: Key('booking_card_$index'),
       padding: const EdgeInsets.all(16),
@@ -558,6 +610,13 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
                         Icons.soup_kitchen_rounded,
                         FoodColors.indigo600,
                         mealType,
+                      ),
+                    if (deliveryTiming != null)
+                      _meta(
+                        Icons.schedule_rounded,
+                        FoodColors.sky600,
+                        deliveryTiming,
+                        textColor: FoodColors.slate500,
                       ),
                   ],
                 ),
@@ -1096,18 +1155,7 @@ class _FoodCollectionDialogState extends State<_FoodCollectionDialog> {
     return DateFormat('h:mm a').format(parsed.toLocal());
   }
 
-  String _fmtClock(String? value) {
-    if (value == null || value.isEmpty) return '—';
-    final parts = value.split(':');
-    final hour = int.tryParse(parts[0]);
-    if (hour == null) return value;
-    final minute = parts.length > 1
-        ? (int.tryParse(parts[1]) ?? 0).toString().padLeft(2, '0')
-        : '00';
-    final suffix = hour >= 12 ? 'PM' : 'AM';
-    final h12 = hour % 12 == 0 ? 12 : hour % 12;
-    return '$h12:$minute $suffix';
-  }
+  String _fmtClock(String? value) => foodClockLabel(value);
 
   /// Pickup status pill — web `STATUS_STYLE` (amber / blue / rose / slate).
   ({String label, Color color, Color background})? _statusInfo(String? status) {

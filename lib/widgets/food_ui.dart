@@ -71,15 +71,21 @@ class FoodColors {
   static const Color sky700 = Color(0xFF0369A1);
 }
 
-/// MealFleet wall-clock times ("HH:MM[:SS]") formatted like "8:00 AM".
+/// MealFleet wall-clock times formatted like "8:00 AM".
+///
+/// Accepts "HH:MM", "HH:MM[:SS]" and full ISO timestamps
+/// ("2026-01-01T08:00:00") — anything else is returned as sent.
 String foodClockLabel(String? value) {
-  if (value == null || value.isEmpty) return '—';
-  final parts = value.split(':');
+  if (value == null || value.trim().isEmpty) return '—';
+  final raw = value.trim();
+  var text = raw;
+  if (text.contains('T')) text = text.split('T').last;
+  text = text.split('.').first;
+  if (text.endsWith('Z')) text = text.substring(0, text.length - 1);
+  final parts = text.split(':');
   final hour = int.tryParse(parts[0]);
-  if (hour == null) return value;
-  final minute = parts.length > 1
-      ? (int.tryParse(parts[1]) ?? 0).toString().padLeft(2, '0')
-      : '00';
+  if (hour == null || parts.length < 2) return raw;
+  final minute = (int.tryParse(parts[1]) ?? 0).toString().padLeft(2, '0');
   final suffix = hour >= 12 ? 'PM' : 'AM';
   final h12 = hour % 12 == 0 ? 12 : hour % 12;
   return '$h12:$minute $suffix';

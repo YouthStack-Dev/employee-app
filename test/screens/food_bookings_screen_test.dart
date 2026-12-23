@@ -321,7 +321,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.collectionCalls, 1);
-    expect(service.windowsCalls, 1);
+    // Once for the booking card's timing, once for the dialog's window card.
+    expect(service.windowsCalls, 2);
     expect(find.text('Pickup your meal'), findsOneWidget);
     expect(find.byKey(const Key('collection_box_code')), findsOneWidget);
     expect(find.text('AB12'), findsWidgets);
@@ -363,5 +364,25 @@ void main() {
     expect(find.text('My Bookings'), findsOneWidget);
     // The history heading stays below the tabs.
     expect(find.text('My meal bookings'), findsOneWidget);
+  });
+
+  testWidgets('booking cards show the meal delivery window timing',
+      (tester) async {
+    final service = _FakeFoodService(
+      bookings: [_booking()],
+      windows: const [
+        ActiveDeliveryWindow(
+          officeId: 'OFF1',
+          mealType: 'LUNCH',
+          windowStart: '12:30:00',
+          windowEnd: '2026-01-01T14:00:00',
+        ),
+      ],
+    );
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    // The booking's meal window is rendered on the card.
+    expect(find.text('Delivery 12:30 PM – 2:00 PM'), findsOneWidget);
   });
 }

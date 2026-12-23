@@ -137,6 +137,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   final Map<String, ActiveDeliveryWindow> _deliveryWindows =
       <String, ActiveDeliveryWindow>{};
 
+  /// Whether the office-scoped delivery-window fallback was attempted.
+  bool _windowsOfficeFallbackTried = false;
+
   @override
   void initState() {
     super.initState();
@@ -152,11 +155,12 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     });
   }
 
-  /// Fetches the configured delivery windows once so each meal heading can
+  /// Fetches the configured delivery windows so each meal heading can
   /// show when the meal is delivered. Failures are silent — the headings
   /// simply stay without timings.
-  Future<void> _loadDeliveryWindows() async {
-    final result = await _foodService.fetchActiveDeliveryWindows();
+  Future<void> _loadDeliveryWindows({String? officeId}) async {
+    final result =
+        await _foodService.fetchActiveDeliveryWindows(officeId: officeId);
     if (!mounted || result['success'] != true) return;
     final data = result['data'];
     if (data is! List) return;
@@ -165,9 +169,24 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       final meal = (row.mealType ?? '').trim().toUpperCase();
       if (meal.isNotEmpty) windows[meal] = row;
     }
+    if (windows.isEmpty && _deliveryWindows.isNotEmpty) return;
     setState(() => _deliveryWindows
       ..clear()
       ..addAll(windows));
+  }
+
+  /// Some deployments scope the effective windows by office: when the
+  /// tenant-wide query comes back empty, retry once with the office of the
+  /// loaded menus.
+  void _retryDeliveryWindowsForOffice(Iterable<MenuPublication> menus) {
+    if (_windowsOfficeFallbackTried || _deliveryWindows.isNotEmpty) return;
+    for (final menu in menus) {
+      final officeId = (menu.officeId ?? '').trim();
+      if (officeId.isEmpty) continue;
+      _windowsOfficeFallbackTried = true;
+      _loadDeliveryWindows(officeId: officeId);
+      return;
+    }
   }
 
   String get _activeKey => _dateKey(_activeDate);
@@ -335,6 +354,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             'Unable to load menus. Please try again.';
       }
     });
+    if (result['success'] == true) {
+      _retryDeliveryWindowsForOffice(sel.menus);
+    }
   }
 
   /// Today at midnight (the local booking-range start).

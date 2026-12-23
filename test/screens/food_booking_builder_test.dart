@@ -3130,14 +3130,14 @@ void main() {
         ActiveDeliveryWindow(
           officeId: 'OFF1',
           mealType: 'BREAKFAST',
-          windowStart: '08:00',
-          windowEnd: '09:30',
+          windowStart: '08:00:00',
+          windowEnd: '09:30:00',
         ),
         ActiveDeliveryWindow(
           officeId: 'OFF1',
           mealType: 'LUNCH',
-          windowStart: '12:30',
-          windowEnd: '14:00',
+          windowStart: '2026-01-01T12:30:00',
+          windowEnd: '2026-01-01T14:00:00',
         ),
         ActiveDeliveryWindow(
           officeId: 'OFF1',

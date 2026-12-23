@@ -18,11 +18,31 @@ class ActiveDeliveryWindow {
   });
 
   factory ActiveDeliveryWindow.fromJson(Map<String, dynamic> json) {
+    // Tolerant parsing: the window may arrive under snake_case or camelCase
+    // keys, and may be nested under a `window` object.
+    final nested = json['window'];
+    final nestedMap = nested is Map ? Map<String, dynamic>.from(nested) : null;
+    String? pick(List<String> keys, [Map<String, dynamic>? source]) {
+      for (final key in keys) {
+        final value = (source ?? json)[key];
+        if (value != null && value.toString().isNotEmpty) {
+          return value.toString();
+        }
+      }
+      return null;
+    }
+
     return ActiveDeliveryWindow(
-      officeId: json['office_id']?.toString(),
-      mealType: json['meal_type']?.toString(),
-      windowStart: json['window_start']?.toString(),
-      windowEnd: json['window_end']?.toString(),
+      officeId: pick(const ['office_id', 'officeId']),
+      mealType: pick(const ['meal_type', 'mealType']),
+      windowStart: pick(
+        const ['window_start', 'windowStart', 'start_time', 'start'],
+        nestedMap,
+      ),
+      windowEnd: pick(
+        const ['window_end', 'windowEnd', 'end_time', 'end'],
+        nestedMap,
+      ),
     );
   }
 
