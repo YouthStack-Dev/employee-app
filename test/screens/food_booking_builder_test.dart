@@ -434,7 +434,7 @@ Future<void> _confirmBooking(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// The sticky cart's "N meals · M items" line.
+/// The sticky cart's "N items added" line.
 String _cartSummary(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(const Key('summary_combinations'))).data!;
 
@@ -535,7 +535,7 @@ void main() {
     // Ordering from two meals at once keeps both in the cart.
     await _selectMealQty(tester, 'Breakfast', 1);
     await _selectMealQty(tester, 'Dinner', 2);
-    expect(_cartSummary(tester), '2 meals · 3 items');
+    expect(_cartSummary(tester), '3 items added');
     expect(find.text('1'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
   });
@@ -1110,7 +1110,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Masala Dosa'), findsOneWidget);
     expect(find.text('Tomato Soup'), findsNothing);
-    expect(_cartSummary(tester), '2 meals · 2 items');
+    expect(_cartSummary(tester), '2 items added');
     expect(fake.requestedDates, [_dateKey(today), _dateKey(tomorrow)]);
   });
 
@@ -1604,7 +1604,7 @@ void main() {
   });
 
   testWidgets(
-      'cart summary shows combinations, total quantity and estimated total',
+      'cart summary shows the items added and the estimated total',
       (tester) async {
     final fake = _FakeFoodService(menus: [
       _pub('pub_t', 'BREAKFAST', [_srcDosa]),
@@ -1614,7 +1614,7 @@ void main() {
 
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_combinations'))).data,
-      '0 meals · 0 items',
+      '0 items added',
     );
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
@@ -1624,7 +1624,7 @@ void main() {
     await _selectBreakfastQty(tester, 1);
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_combinations'))).data,
-      '1 meal · 1 item',
+      '1 item added',
     );
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
@@ -1642,7 +1642,7 @@ void main() {
     await _selectBreakfastQty(tester, 1);
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_combinations'))).data,
-      '1 meal · 1 item',
+      '1 item added',
     );
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
@@ -1657,7 +1657,7 @@ void main() {
     await tester.pump();
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_combinations'))).data,
-      '1 meal · 2 items',
+      '2 items added',
     );
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
@@ -1723,7 +1723,7 @@ void main() {
       findsNothing,
     );
     await _selectMealQty(tester, 'Lunch', 1);
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
     expect(find.text('Booked'), findsOneWidget);
   });
 
@@ -1745,7 +1745,7 @@ void main() {
     expect(find.text('Booked'), findsOneWidget);
 
     await _selectMealQty(tester, 'Dinner', 1);
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
   });
 
   testWidgets('already-booked Dinner does not block Breakfast', (tester) async {
@@ -1766,7 +1766,7 @@ void main() {
     expect(find.text('Booked'), findsOneWidget);
 
     await _selectMealQty(tester, 'Breakfast', 1);
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
   });
 
   testWidgets('cancelled bookings do not block new bookings',
@@ -1785,7 +1785,7 @@ void main() {
     expect(find.text('Already booked for this date'), findsNothing);
     expect(find.text('Booked'), findsNothing);
     await _selectMealQty(tester, 'Breakfast', 1);
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
   });
 
   testWidgets('bookings on other dates do not interfere', (tester) async {
@@ -1804,7 +1804,7 @@ void main() {
     expect(find.text('Already booked for this date'), findsNothing);
     expect(find.text('Booked'), findsNothing);
     await _selectMealQty(tester, 'Breakfast', 1);
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
   });
 
   testWidgets('already-booked meals are excluded from submission',
@@ -1931,7 +1931,7 @@ void main() {
     );
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_combinations'))).data,
-      '0 meals · 0 items',
+      '0 items added',
     );
     expect(_dateChip(_dateKey(_today())), findsOneWidget);
   });
@@ -1972,7 +1972,7 @@ void main() {
     // Breakfast toggled on, nothing ordered from it.
     await _selectMealQty(tester, 'Breakfast', 0);
 
-    expect(_cartSummary(tester), '0 meals · 0 items');
+    expect(_cartSummary(tester), '0 items added');
     expect(_reviewOrderEnabled(tester), isFalse);
   });
 
@@ -1993,7 +1993,7 @@ void main() {
     await _selectMealQty(tester, 'Lunch', 1);
     await _selectMealQty(tester, 'Dinner', 0);
 
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
 
     await _openReview(tester);
     expect(_reviewCardCount(tester), 1);
@@ -2023,7 +2023,7 @@ void main() {
     await _selectMealQty(tester, 'Breakfast', 1);
     await _selectMealQty(tester, 'Lunch', 2);
 
-    expect(_cartSummary(tester), '2 meals · 3 items');
+    expect(_cartSummary(tester), '3 items added');
 
     await _openReview(tester);
     expect(_reviewCardCount(tester), 2);
@@ -2049,7 +2049,7 @@ void main() {
     await tester.pumpAndSettle();
     await _selectMealQty(tester, 'Breakfast', 1); // tomorrow
 
-    expect(_cartSummary(tester), '2 meals · 2 items');
+    expect(_cartSummary(tester), '2 items added');
 
     await _openReview(tester);
     expect(_reviewCardCount(tester), 2);
@@ -2073,7 +2073,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await _selectBreakfastQty(tester, 1);
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
     expect(_reviewOrderEnabled(tester), isTrue);
 
     final decrement = _mealControls(tester, 'Breakfast', Icons.remove_rounded);
@@ -2082,7 +2082,7 @@ void main() {
     await tester.tap(decrement);
     await tester.pumpAndSettle();
 
-    expect(_cartSummary(tester), '0 meals · 0 items');
+    expect(_cartSummary(tester), '0 items added');
     expect(_reviewOrderEnabled(tester), isFalse);
   });
 
@@ -2103,7 +2103,7 @@ void main() {
     await tester.pumpAndSettle();
     await _selectMealQty(tester, 'Lunch', 0);
 
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
 
     await _openReview(tester);
     expect(_reviewCardCount(tester), 1);
@@ -2145,7 +2145,7 @@ void main() {
     );
     expect(adds, findsNWidgets(3));
     await _tap(tester, adds.at(0));
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
 
     await _openReview(tester);
 
@@ -2181,7 +2181,7 @@ void main() {
     await tester.pumpAndSettle();
     await _selectMealQty(tester, 'Dinner', 1); // tomorrow
 
-    expect(_cartSummary(tester), '2 meals · 2 items');
+    expect(_cartSummary(tester), '2 items added');
     await _openReview(tester);
     expect(_reviewCardCount(tester), 2);
     expect(
@@ -2228,7 +2228,7 @@ void main() {
     await _selectMealQty(tester, 'Breakfast', 1);
     await _selectMealQty(tester, 'Lunch', 1);
     await _selectMealQty(tester, 'Dinner', 1);
-    expect(_cartSummary(tester), '3 meals · 3 items');
+    expect(_cartSummary(tester), '3 items added');
 
     await _openReview(tester);
     expect(_reviewCardCount(tester), 3);
@@ -2270,7 +2270,7 @@ void main() {
 
     await _selectMealQty(tester, 'Breakfast', 1);
     await _selectMealQty(tester, 'Lunch', 1);
-    expect(_cartSummary(tester), '2 meals · 2 items');
+    expect(_cartSummary(tester), '2 items added');
 
     // Drop the last Breakfast item back to zero on the menu screen.
     final decrement = _mealControls(tester, 'Breakfast', Icons.remove_rounded);
@@ -2279,7 +2279,7 @@ void main() {
     await tester.tap(decrement);
     await tester.pumpAndSettle();
 
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
     await _openReview(tester);
     expect(_reviewCardCount(tester), 1);
     expect(
@@ -2312,7 +2312,7 @@ void main() {
 
     await _selectMealQty(tester, 'Breakfast', 1);
     await _selectMealQty(tester, 'Dinner', 1);
-    expect(_cartSummary(tester), '2 meals · 2 items');
+    expect(_cartSummary(tester), '2 items added');
 
     await _openReview(tester);
     expect(_reviewCardCount(tester), 2);
@@ -2344,7 +2344,7 @@ void main() {
     );
 
     await _closeSheet(tester);
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
     expect(_reviewOrderEnabled(tester), isTrue);
   });
 
@@ -2398,7 +2398,7 @@ void main() {
     expect(find.text('Masala Dosa × 1'), findsOneWidget);
 
     await _closeSheet(tester);
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
   });
 
   // ---------------------------------------------------------------------
@@ -2460,7 +2460,7 @@ void main() {
     // Items never touched show their Add control instead of a quantity.
     expect(find.byKey(const Key('food_booking_qty_pit_paneer')), findsNothing);
     expect(find.byKey(const Key('food_booking_qty_pit_dal')), findsNothing);
-    expect(_cartSummary(tester), '1 meal · 5 items');
+    expect(_cartSummary(tester), '5 items added');
   });
 
   testWidgets(
@@ -2654,7 +2654,7 @@ void main() {
 
     await _tap(tester, dinnerAdds().at(0)); // Biryani (pub B) x1
     expect(qtyOf(tester, 'pit_biryani'), '1');
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
 
     await _openReview(tester);
     expect(_reviewCardCount(tester), 1);
@@ -2697,7 +2697,7 @@ void main() {
     await tester.pumpAndSettle();
     await _selectMealQty(tester, 'Dinner', 2);
 
-    expect(_cartSummary(tester), '3 meals · 5 items');
+    expect(_cartSummary(tester), '5 items added');
 
     await _openReview(tester);
     expect(_reviewCardCount(tester), 3);
@@ -2747,7 +2747,7 @@ void main() {
     // Same publication item id in both publications: rendered once.
     expect(find.text('Gobi 65'), findsOneWidget);
     await _tap(tester, dinnerAdds().at(0)); // the single Gobi row
-    expect(_cartSummary(tester), '1 meal · 1 item');
+    expect(_cartSummary(tester), '1 item added');
 
     await _openReview(tester);
     expect(_reviewCardCount(tester), 1);
@@ -2905,13 +2905,20 @@ void main() {
       await _selectMealQty(tester, 'Lunch', 1);
       await _selectMealQty(tester, 'Dinner', 1);
     }
-    expect(_cartSummary(tester), '21 meals · 21 items');
+    expect(_cartSummary(tester), '21 items added');
 
-    // The breakdown chips are capped and scroll instead of growing the
-    // bar to fill the screen.
+    // The bar stays a single compact row — no date · meal breakdown here
+    // (that lives on the Review Order page).
+    expect(find.byKey(const Key('cart_chips')), findsNothing);
     expect(
-      tester.getSize(find.byKey(const Key('cart_chips'))).height,
-      lessThanOrEqualTo(60),
+      tester.getSize(find.byKey(const Key('cart_bar'))).height,
+      lessThanOrEqualTo(100),
+    );
+
+    // The estimated total is always readable — scaled, never clipped.
+    expect(
+      tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
+      'Estimated total ₹528.50',
     );
 
     // The Review Order label and its arrow stay inside the button pill.

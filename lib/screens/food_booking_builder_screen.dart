@@ -634,48 +634,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     _showReview();
   }
 
-  /// Web-style cart breakdown chips: one per selected (date, meal)
-  /// combination that has at least one item, labelled "date · meal · qty".
-  List<Widget> get _cartChips {
-    final chips = <Widget>[];
-    for (final entry in _validCombos) {
-      final date = entry.key;
-      final meal = entry.value;
-      final sel = _byDate[_dateKey(date)];
-      if (sel == null) continue;
-      final qty = _orderedItemQuantities(sel, meal)
-          .values
-          .fold<int>(0, (a, b) => a + b);
-      chips.add(
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: FoodColors.blue50,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: FoodColors.blue100),
-          ),
-          child: Wrap(
-            spacing: 4,
-            runSpacing: 2,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              const Icon(Icons.calendar_today_rounded,
-                  size: 10, color: FoodColors.blue600),
-              Text(_dateKey(date),
-                  style: FxText.labelSm(color: FoodColors.blue800)),
-              const Icon(Icons.soup_kitchen_rounded,
-                  size: 10, color: FoodColors.indigo600),
-              Text(_titleCase(meal),
-                  style: FxText.labelSm(color: FoodColors.blue800)),
-              Text('· $qty', style: FxText.labelSm(color: FoodColors.blue600)),
-            ],
-          ),
-        ),
-      );
-    }
-    return chips;
-  }
-
   /// Clears every selected item quantity (dates themselves stay selected).
   void _clearAllSelections() {
     setState(() {
@@ -1532,13 +1490,13 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     );
   }
 
-  /// Sticky order summary (web `FoodCartBar`): basket tile, meal/item
-  /// counts, estimated total, clear action, Review Order and the
-  /// date · meal breakdown chips.
+  /// Sticky order summary (web `FoodCartBar`): basket tile, items added,
+  /// estimated total, clear action and Review Order. The date · meal
+  /// breakdown is on the Review Order page instead — the bar stays compact.
   Widget _cartBar() {
-    final chips = _cartChips;
     return SafeArea(
       child: Container(
+        key: const Key('cart_bar'),
         margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -1553,89 +1511,71 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             ),
           ],
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: FoodColors.blue100,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.shopping_basket_rounded,
-                    color: FoodColors.blue700,
-                    size: 18,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '$_selectedDateMealCombinations '
-                        '${_selectedDateMealCombinations == 1 ? 'meal' : 'meals'} · '
-                        '$_totalQty ${_totalQty == 1 ? 'item' : 'items'}',
-                        key: const Key('summary_combinations'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: FxText.titleSm(color: FoodColors.slate900),
-                      ),
-                      Text(
-                        'Estimated total ₹${_money(_grandTotal)}',
-                        key: const Key('summary_total'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: FxText.bodySm(color: FoodColors.slate500),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  key: const Key('clear_cart'),
-                  tooltip: 'Clear selection',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                  icon: const Icon(Icons.close_rounded,
-                      size: 18, color: FoodColors.slate400),
-                  onPressed: _totalQty == 0 ? null : _confirmClearCart,
-                ),
-                FxPrimaryButton(
-                  key: const Key('review_order'),
-                  label: 'Review Order',
-                  trailingIcon: Icons.arrow_forward_rounded,
-                  height: 44,
-                  radius: 12,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  gradient: _blueGradient,
-                  boxShadow: const [],
-                  onPressed: _totalQty == 0 ? null : _onReviewTap,
-                ),
-              ],
-            ),
-            if (chips.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Divider(height: 1, color: FoodColors.blue100),
-              const SizedBox(height: 8),
-              // The breakdown is informational: cap its height (and scroll)
-              // so a week-long order never takes over the screen.
-              ConstrainedBox(
-                key: const Key('cart_chips'),
-                constraints: const BoxConstraints(maxHeight: 60),
-                child: SingleChildScrollView(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: chips,
-                  ),
-                ),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: FoodColors.blue100,
+                borderRadius: BorderRadius.circular(12),
               ),
-            ],
+              child: const Icon(
+                Icons.shopping_basket_rounded,
+                color: FoodColors.blue700,
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Scale down rather than clip — the counts and the total
+                  // must always be readable.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '$_totalQty ${_totalQty == 1 ? 'item' : 'items'} added',
+                      key: const Key('summary_combinations'),
+                      maxLines: 1,
+                      style: FxText.titleSm(color: FoodColors.slate900),
+                    ),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Estimated total ₹${_money(_grandTotal)}',
+                      key: const Key('summary_total'),
+                      maxLines: 1,
+                      style: FxText.bodySm(color: FoodColors.slate500),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              key: const Key('clear_cart'),
+              tooltip: 'Clear selection',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+              icon: const Icon(Icons.close_rounded,
+                  size: 18, color: FoodColors.slate400),
+              onPressed: _totalQty == 0 ? null : _confirmClearCart,
+            ),
+            FxPrimaryButton(
+              key: const Key('review_order'),
+              label: 'Review Order',
+              trailingIcon: Icons.arrow_forward_rounded,
+              height: 44,
+              radius: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              gradient: _blueGradient,
+              boxShadow: const [],
+              onPressed: _totalQty == 0 ? null : _onReviewTap,
+            ),
           ],
         ),
       ),
