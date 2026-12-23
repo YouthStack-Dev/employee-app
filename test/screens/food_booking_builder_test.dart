@@ -2880,4 +2880,49 @@ void main() {
     expect(find.text('1 meal booked successfully!'), findsOneWidget);
     expect(find.text('Retry failed'), findsNothing);
   });
+
+  testWidgets('a week-long order keeps the cart bar compact and its label '
+      'inside the button', (tester) async {
+    // A narrow phone-like surface, where the bar is most at risk.
+    tester.view.physicalSize = const Size(390, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final fake = _FakeFoodService(menus: [
+      _pub('pub_b', 'BREAKFAST', [_dosa]),
+      _pub('pub_l', 'LUNCH', [_idli]),
+      _pub('pub_d', 'DINNER', [_soup]),
+    ]);
+    await tester.pumpWidget(
+      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    );
+    await tester.pumpAndSettle();
+
+    // Build a full-week order: every date × every meal (21 combinations).
+    for (var i = 0; i < 7; i++) {
+      await _selectDateInPicker(tester, _today().add(Duration(days: i)));
+      await _selectMealQty(tester, 'Breakfast', 1);
+      await _selectMealQty(tester, 'Lunch', 1);
+      await _selectMealQty(tester, 'Dinner', 1);
+    }
+    expect(_cartSummary(tester), '21 meals · 21 items');
+
+    // The breakdown chips are capped and scroll instead of growing the
+    // bar to fill the screen.
+    expect(
+      tester.getSize(find.byKey(const Key('cart_chips'))).height,
+      lessThanOrEqualTo(60),
+    );
+
+    // The Review Order label and its arrow stay inside the button pill.
+    final buttonRect = tester.getRect(find.byKey(const Key('review_order')));
+    final labelRect = tester.getRect(find.text('Review Order'));
+    final arrowRect = tester.getRect(find.byIcon(Icons.arrow_forward_rounded));
+    for (final part in [labelRect, arrowRect]) {
+      expect(buttonRect.left, lessThanOrEqualTo(part.left));
+      expect(buttonRect.right, greaterThanOrEqualTo(part.right));
+      expect(buttonRect.top, lessThanOrEqualTo(part.top));
+      expect(buttonRect.bottom, greaterThanOrEqualTo(part.bottom));
+    }
+  });
 }

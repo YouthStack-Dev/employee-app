@@ -109,6 +109,7 @@ class FoodShellTab extends StatelessWidget {
                 : null,
           ),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
@@ -117,10 +118,14 @@ class FoodShellTab extends StatelessWidget {
                 color: selected ? Colors.white : FoodColors.slate600,
               ),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: FxText.titleSm(
-                  color: selected ? Colors.white : FoodColors.slate600,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: FxText.titleSm(
+                    color: selected ? Colors.white : FoodColors.slate600,
+                  ),
                 ),
               ),
             ],

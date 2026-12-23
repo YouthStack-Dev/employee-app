@@ -190,6 +190,7 @@ class FxPrimaryButton extends StatelessWidget {
   final double radius;
   final Gradient? gradient;
   final List<BoxShadow>? boxShadow;
+  final EdgeInsetsGeometry padding;
 
   const FxPrimaryButton({
     super.key,
@@ -202,6 +203,7 @@ class FxPrimaryButton extends StatelessWidget {
     this.radius = 18,
     this.gradient,
     this.boxShadow,
+    this.padding = EdgeInsets.zero,
   });
 
   @override
@@ -220,27 +222,37 @@ class FxPrimaryButton extends StatelessWidget {
             boxShadow: boxShadow ?? FxShadows.button,
           ),
           alignment: Alignment.center,
-          child: loading
-              ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.4, color: FxColors.onPrimary),
-                )
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (leadingIcon != null) ...[
-                      Icon(leadingIcon, color: FxColors.onPrimary, size: 18),
-                      const SizedBox(width: 8),
-                    ],
-                    Text(label, style: FxText.title(color: FxColors.onPrimary)),
-                    if (trailingIcon != null) ...[
-                      const SizedBox(width: 8),
-                      Icon(trailingIcon, color: FxColors.onPrimary, size: 18),
-                    ],
-                  ],
-                ),
+          // Scale-down keeps the label and icons inside the pill even when
+          // the button gets squeezed (narrow screens, large system fonts)
+          // instead of letting the text spill out of it.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Padding(
+              padding: padding,
+              child: loading
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2.4, color: FxColors.onPrimary),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (leadingIcon != null) ...[
+                          Icon(leadingIcon, color: FxColors.onPrimary, size: 18),
+                          const SizedBox(width: 8),
+                        ],
+                        Text(label, style: FxText.title(color: FxColors.onPrimary)),
+                        if (trailingIcon != null) ...[
+                          const SizedBox(width: 8),
+                          Icon(trailingIcon, color: FxColors.onPrimary, size: 18),
+                        ],
+                      ],
+                    ),
+            ),
+          ),
         ),
       ),
     );

@@ -654,21 +654,19 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: FoodColors.blue100),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+          child: Wrap(
+            spacing: 4,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Icon(Icons.calendar_today_rounded,
                   size: 10, color: FoodColors.blue600),
-              const SizedBox(width: 4),
               Text(_dateKey(date),
                   style: FxText.labelSm(color: FoodColors.blue800)),
-              const SizedBox(width: 6),
               const Icon(Icons.soup_kitchen_rounded,
                   size: 10, color: FoodColors.indigo600),
-              const SizedBox(width: 4),
               Text(_titleCase(meal),
                   style: FxText.labelSm(color: FoodColors.blue800)),
-              const SizedBox(width: 4),
               Text('· $qty', style: FxText.labelSm(color: FoodColors.blue600)),
             ],
           ),
@@ -1584,11 +1582,15 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                         '${_selectedDateMealCombinations == 1 ? 'meal' : 'meals'} · '
                         '$_totalQty ${_totalQty == 1 ? 'item' : 'items'}',
                         key: const Key('summary_combinations'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: FxText.titleSm(color: FoodColors.slate900),
                       ),
                       Text(
                         'Estimated total ₹${_money(_grandTotal)}',
                         key: const Key('summary_total'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: FxText.bodySm(color: FoodColors.slate500),
                       ),
                     ],
@@ -1597,6 +1599,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 IconButton(
                   key: const Key('clear_cart'),
                   tooltip: 'Clear selection',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                   icon: const Icon(Icons.close_rounded,
                       size: 18, color: FoodColors.slate400),
                   onPressed: _totalQty == 0 ? null : _confirmClearCart,
@@ -1607,6 +1611,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                   trailingIcon: Icons.arrow_forward_rounded,
                   height: 44,
                   radius: 12,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   gradient: _blueGradient,
                   boxShadow: const [],
                   onPressed: _totalQty == 0 ? null : _onReviewTap,
@@ -1617,10 +1622,18 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               const SizedBox(height: 8),
               const Divider(height: 1, color: FoodColors.blue100),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: chips,
+              // The breakdown is informational: cap its height (and scroll)
+              // so a week-long order never takes over the screen.
+              ConstrainedBox(
+                key: const Key('cart_chips'),
+                constraints: const BoxConstraints(maxHeight: 60),
+                child: SingleChildScrollView(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: chips,
+                  ),
+                ),
               ),
             ],
           ],
@@ -1691,6 +1704,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             children: [
               IconButton(
                 key: const Key('choose_date_calendar'),
+                padding: EdgeInsets.zero,
+                constraints:
+                    const BoxConstraints.tightFor(width: 36, height: 36),
                 icon: const Icon(
                   Icons.calendar_today_rounded,
                   size: 18,
@@ -1699,16 +1715,31 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 onPressed: () =>
                     setState(() => _weekStart = _mondayOf(_today0)),
               ),
-              Text('Choose a date',
-                  style: FxText.title(color: FoodColors.slate900)),
+              Flexible(
+                child: Text(
+                  'Choose a date',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: FxText.title(color: FoodColors.slate900),
+                ),
+              ),
               if (checking) ...[
                 const SizedBox(width: 8),
-                Text('checking…',
-                    style: FxText.bodySm(color: FoodColors.slate400)),
+                Flexible(
+                  child: Text(
+                    'checking…',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: FxText.bodySm(color: FoodColors.slate400),
+                  ),
+                ),
               ],
               const Spacer(),
               IconButton(
                 key: const Key('choose_date_prev'),
+                padding: EdgeInsets.zero,
+                constraints:
+                    const BoxConstraints.tightFor(width: 36, height: 36),
                 icon: const Icon(Icons.chevron_left_rounded,
                     size: 18, color: FoodColors.slate600),
                 style: IconButton.styleFrom(
@@ -1719,13 +1750,20 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 ),
                 onPressed: _canPrevWeek ? () => _shiftWeek(-1) : null,
               ),
-              Text(
-                _weekRangeLabel,
-                key: const Key('choose_date_range'),
-                style: FxText.titleSm(color: FoodColors.slate600),
+              Flexible(
+                child: Text(
+                  _weekRangeLabel,
+                  key: const Key('choose_date_range'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: FxText.titleSm(color: FoodColors.slate600),
+                ),
               ),
               IconButton(
                 key: const Key('choose_date_next'),
+                padding: EdgeInsets.zero,
+                constraints:
+                    const BoxConstraints.tightFor(width: 36, height: 36),
                 icon: const Icon(Icons.chevron_right_rounded,
                     size: 18, color: FoodColors.slate600),
                 style: IconButton.styleFrom(
