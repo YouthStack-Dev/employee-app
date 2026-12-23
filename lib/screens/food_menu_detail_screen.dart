@@ -45,6 +45,43 @@ class _FoodMenuDetailScreenState extends State<FoodMenuDetailScreen> {
 
   String _money(double value) => value.toStringAsFixed(2);
 
+  /// Vegetarian / non-vegetarian indicator colors (Stage 7.9) — the same
+  /// square-with-dot mark and palette as the booking builder.
+  static const Color _vegColor = Color(0xFF16A34A);
+  static const Color _nonVegColor = Color(0xFFDC2626);
+
+  /// Indicator color for a raw `dietary_type`, or null when the value gives
+  /// no evidence either way. VEG / VEGETARIAN → green; NON_VEG / NON-VEG /
+  /// NONVEG → red; anything else (unknown, missing, blank) → null, so such
+  /// items never render a misleading veg/non-veg mark.
+  Color? _dietaryColor(String? dietaryType) {
+    final normalized = (dietaryType ?? '')
+        .trim()
+        .toUpperCase()
+        .replaceAll(RegExp(r'[\s\-_]'), '');
+    if (normalized == 'VEG' || normalized == 'VEGETARIAN') return _vegColor;
+    if (normalized == 'NONVEG') return _nonVegColor;
+    return null;
+  }
+
+  /// The square-with-dot dietary indicator in [color]: identical size,
+  /// shape and border/dot styling for veg and non-veg alike.
+  Widget _dietaryMark(Key key, Color color) {
+    return Container(
+      key: key,
+      width: 14,
+      height: 14,
+      margin: const EdgeInsets.only(top: 3),
+      decoration: BoxDecoration(
+        border: Border.all(color: color, width: 1.5),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Center(
+        child: Icon(Icons.circle, size: 6, color: color),
+      ),
+    );
+  }
+
   void _increment(int index) {
     if (!_isAvailable(_items[index])) return;
     setState(() => _quantities[index] = _qty(index) + 1);
@@ -269,6 +306,7 @@ class _FoodMenuDetailScreenState extends State<FoodMenuDetailScreen> {
     final available = _isAvailable(item);
     final qty = _qty(index);
     final price = item.price == null ? '' : _money(_priceOf(item));
+    final dietaryColor = _dietaryColor(item.dietaryType);
 
     return FxCard(
       padding: const EdgeInsets.all(16),
@@ -282,6 +320,10 @@ class _FoodMenuDetailScreenState extends State<FoodMenuDetailScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (dietaryColor != null) ...[
+                _dietaryMark(Key('dietary_mark_$index'), dietaryColor),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

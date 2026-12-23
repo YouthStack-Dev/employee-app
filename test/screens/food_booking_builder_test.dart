@@ -370,6 +370,22 @@ const PublicationItem _dal = PublicationItem(
   dietaryType: 'VEG',
 );
 
+const PublicationItem _chicken = PublicationItem(
+  id: 'pit_chicken',
+  itemName: 'Chicken Curry',
+  price: '₹180.00',
+  isAvailable: true,
+  dietaryType: 'NON_VEG',
+);
+
+const PublicationItem _mystery = PublicationItem(
+  id: 'pit_mystery',
+  itemName: 'Chef Special',
+  price: '₹90.00',
+  isAvailable: true,
+  dietaryType: 'UNKNOWN',
+);
+
 /// Selects [target] from the weekly date cards (adding it if needed).
 Future<void> _addDate(WidgetTester tester, DateTime target) async {
   await _selectDateInPicker(tester, target);
@@ -486,6 +502,23 @@ int _reviewCardCount(WidgetTester tester) => find
     )
     .evaluate()
     .length;
+
+Color _dietaryBorderColor(WidgetTester tester, String itemId) {
+  final container = tester.widget<Container>(
+    find.byKey(Key('dietary_mark_$itemId')),
+  );
+  final decoration = container.decoration! as BoxDecoration;
+  return (decoration.border! as Border).top.color;
+}
+
+Color _dietaryDotColor(WidgetTester tester, String itemId) => tester
+    .widget<Icon>(
+      find.descendant(
+        of: find.byKey(Key('dietary_mark_$itemId')),
+        matching: find.byIcon(Icons.circle),
+      ),
+    )
+    .color!;
 
 FoodBooking _booking(
   String serviceDate,
@@ -2923,9 +2956,11 @@ void main() {
     await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
-    // Every item card carries a dietary mark (veg / non-veg) — web parity.
-    expect(find.byKey(const Key('veg_mark_pit_desc')), findsOneWidget);
-    expect(find.byKey(const Key('veg_mark_pit_nv')), findsOneWidget);
+    // Veg is green and non-veg is red — web parity.
+    expect(find.byKey(const Key('dietary_mark_pit_desc')), findsOneWidget);
+    expect(find.byKey(const Key('dietary_mark_pit_nv')), findsOneWidget);
+    expect(_dietaryBorderColor(tester, 'pit_desc'), const Color(0xFF16A34A));
+    expect(_dietaryBorderColor(tester, 'pit_nv'), const Color(0xFFDC2626));
     // Name, description and price are on the card itself.
     expect(find.text('Crisp dosa with spiced potato filling'), findsOneWidget);
     expect(find.text('₹25.50'), findsOneWidget);
@@ -3441,5 +3476,70 @@ void main() {
     expect(find.text('Delivery 8:00 AM – 9:30 AM'), findsOneWidget);
     expect(find.text('Delivery 12:30 PM – 2:00 PM'), findsOneWidget);
     expect(find.text('Delivery 7:30 PM – 8:30 PM'), findsOneWidget);
+  });
+
+  testWidgets('veg is green, non-veg is red, unknown shows no indicator', (
+    tester,
+  ) async {
+    _setLargeViewport(tester);
+    const plainRice = PublicationItem(
+      id: 'pit_plain',
+      itemName: 'Plain Rice',
+      price: '₹10.00',
+      isAvailable: true,
+    );
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_dinner_diet', 'DINNER', [
+          _gobi,
+          _chicken,
+          _mystery,
+          plainRice,
+        ]),
+      ],
+    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
+    await tester.pumpAndSettle();
+
+    expect(_dietaryBorderColor(tester, 'pit_gobi'), const Color(0xFF16A34A));
+    expect(_dietaryDotColor(tester, 'pit_gobi'), const Color(0xFF16A34A));
+    expect(_dietaryBorderColor(tester, 'pit_chicken'), const Color(0xFFDC2626));
+    expect(_dietaryDotColor(tester, 'pit_chicken'), const Color(0xFFDC2626));
+    expect(find.byKey(const Key('dietary_mark_pit_mystery')), findsNothing);
+    expect(find.byKey(const Key('dietary_mark_pit_plain')), findsNothing);
+  });
+
+  testWidgets('dietary aliases classify as veg / non-veg', (tester) async {
+    _setLargeViewport(tester);
+    const aliasVeg = PublicationItem(
+      id: 'pit_alias_veg',
+      itemName: 'Alias Veg Dish',
+      price: '₹10.00',
+      isAvailable: true,
+      dietaryType: 'VEGETARIAN',
+    );
+    const aliasNonVeg = PublicationItem(
+      id: 'pit_alias_nv',
+      itemName: 'Alias NonVeg Dish',
+      price: '₹10.00',
+      isAvailable: true,
+      dietaryType: 'NON-VEG',
+    );
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_dinner_alias', 'DINNER', [aliasVeg, aliasNonVeg]),
+      ],
+    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
+    await tester.pumpAndSettle();
+
+    expect(
+      _dietaryBorderColor(tester, 'pit_alias_veg'),
+      const Color(0xFF16A34A),
+    );
+    expect(
+      _dietaryBorderColor(tester, 'pit_alias_nv'),
+      const Color(0xFFDC2626),
+    );
   });
 }

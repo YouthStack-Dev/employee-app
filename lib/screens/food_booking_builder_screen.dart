@@ -493,6 +493,36 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
 
   String _money(double value) => value.toStringAsFixed(2);
 
+  /// Vegetarian / non-vegetarian indicator colors.
+  static const Color _vegColor = Color(0xFF16A34A);
+  static const Color _nonVegColor = Color(0xFFDC2626);
+
+  /// Returns null when the server gives no reliable veg/non-veg signal so the
+  /// app never shows a misleading dietary mark.
+  Color? _dietaryColor(String? dietaryType) {
+    final normalized = (dietaryType ?? '').trim().toUpperCase().replaceAll(
+      RegExp(r'[\s\-_]'),
+      '',
+    );
+    if (normalized == 'VEG' || normalized == 'VEGETARIAN') return _vegColor;
+    if (normalized == 'NONVEG') return _nonVegColor;
+    return null;
+  }
+
+  Widget _dietaryMark(Key key, Color color, {bool topAligned = false}) {
+    return Container(
+      key: key,
+      width: 14,
+      height: 14,
+      margin: EdgeInsets.only(top: topAligned ? 3 : 0),
+      decoration: BoxDecoration(
+        border: Border.all(color: color, width: 1.5),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Center(child: Icon(Icons.circle, size: 6, color: color)),
+    );
+  }
+
   int _mealIndex(String? mealType) {
     final i = _mealOrder.indexOf((mealType ?? '').toUpperCase());
     return i == -1 ? _mealOrder.length : i;
@@ -1337,10 +1367,13 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
-                  FoodDietaryMark(
-                    isVeg: (item.dietaryType ?? '').toUpperCase() == 'VEG',
-                  ),
-                  const SizedBox(width: 8),
+                  if (_dietaryColor(item.dietaryType) != null) ...[
+                    _dietaryMark(
+                      Key('dietary_mark_${item.id}'),
+                      _dietaryColor(item.dietaryType)!,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: GestureDetector(
                       key: Key(
@@ -2743,7 +2776,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     final available = _isAvailable(item);
     final meal = (publication.mealType ?? '').toUpperCase();
     final qty = _qty(meal, item.id ?? '');
-    final isVeg = (item.dietaryType ?? '').toUpperCase() == 'VEG';
+    final dietaryColor = _dietaryColor(item.dietaryType);
     final description = (item.description ?? '').trim();
     final itemId = item.id ?? '';
     final descExpanded = _expandedDescriptions.contains(itemId);
@@ -2768,8 +2801,14 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          FoodDietaryMark(key: Key('veg_mark_${item.id}'), isVeg: isVeg),
-          const SizedBox(width: 10),
+          if (dietaryColor != null) ...[
+            _dietaryMark(
+              Key('dietary_mark_${item.id}'),
+              dietaryColor,
+              topAligned: true,
+            ),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
