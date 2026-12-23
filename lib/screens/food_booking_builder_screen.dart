@@ -8,6 +8,7 @@ import '../services/food_service.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
 import 'food_bookings_screen.dart';
+import 'food_payment_screen.dart';
 
 /// Multi-date, multi-meal booking builder (local selection only).
 ///
@@ -57,7 +58,9 @@ class _DateSelection {
 /// The API books one publication per request, so success/failure is tracked
 /// per publication — never per (date, meal) alone. [itemNames] records the
 /// ordered item names of that publication so the results view can tell two
-/// publications of the same meal apart.
+/// publications of the same meal apart. [booking] carries the created
+/// booking on success so the results view can offer payment for bookings
+/// left in `PENDING_PAYMENT`.
 class _SubmitOutcome {
   const _SubmitOutcome({
     required this.date,
@@ -66,6 +69,7 @@ class _SubmitOutcome {
     required this.ok,
     this.error,
     this.itemNames = '',
+    this.booking,
   });
 
   final DateTime date;
@@ -74,6 +78,7 @@ class _SubmitOutcome {
   final bool ok;
   final String? error;
   final String itemNames;
+  final FoodBooking? booking;
 }
 
 class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
@@ -911,8 +916,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               ),
               const SizedBox(height: 10),
               Text(
-                'Each meal is booked separately. Your company is billed '
-                '(no payment needed).',
+                'Each meal is booked separately. Payment, if required for '
+                'your booking, is completed right after it is placed.',
                 textAlign: TextAlign.center,
                 style: FxText.bodySm(),
               ),
@@ -1038,12 +1043,14 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   }
 
   /// Shown when every attempted booking succeeded: how many were created
-  /// and a Done action that closes the sheet.
+  /// and a Done action that closes the sheet. Bookings left in
+  /// `PENDING_PAYMENT` additionally get a Pay action each.
   Widget _bookingSuccessView(
     BuildContext sheetContext,
     List<_SubmitOutcome> results,
   ) {
     final count = results.length;
+    final unpaid = _unpaidOutcomes(results);
     return Column(
       key: const Key('booking_results'),
       mainAxisSize: MainAxisSize.min,
@@ -1063,10 +1070,13 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Your meals are booked.',
+          unpaid.isEmpty
+              ? 'Your meals are booked.'
+              : 'Payment is required to confirm your meal.',
           textAlign: TextAlign.center,
           style: FxText.bodySm(),
         ),
+        if (unpaid.isNotEmpty) _paySection(unpaid),
         const SizedBox(height: 20),
         SizedBox(
           width: double.infinity,
@@ -1080,6 +1090,67 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     );
   }
 
+  /// Outcomes whose created booking still awaits payment.
+  List<_SubmitOutcome> _unpaidOutcomes(List<_SubmitOutcome> results) {
+    return results
+        .where((o) => o.ok && (o.booking?.status ?? '') == 'PENDING_PAYMENT')
+        .toList(growable: false);
+  }
+
+  /// One Pay button per booking awaiting payment — each booking is paid
+  /// separately through its own Cashfree checkout.
+  Widget _paySection(List<_SubmitOutcome> unpaid) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final outcome in unpaid)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: FxSecondaryButton(
+                key: Key('pay_booking_${outcome.booking!.id}'),
+                label: 'Pay ₹${_money(_bookingAmount(outcome.booking!))} · '
+                    '${_labelFor(outcome.date)} · ${_titleCase(outcome.meal)}',
+                onPressed: () => _openPayment(outcome.booking!),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  double _bookingAmount(FoodBooking booking) =>
+      double.tryParse(booking.totalAmount ?? '') ?? 0;
+
+  /// Opens the payment flow for one created booking and refreshes the
+  /// booked markers afterwards (a paid booking moves to CONFIRMED).
+  Future<void> _openPayment(FoodBooking booking) async {
+    final paid = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => FoodPaymentScreen(
+          booking: booking,
+          foodService: _foodService,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (paid == true) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('Payment successful'),
+            backgroundColor: FxColors.success,
+            behavior: SnackBarBehavior.floating,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+    }
+    await _loadBookings(force: true);
+  }
+
   /// Shown when at least one booking failed: every attempt with its
   /// outcome, a summary, and Close. Failed meals keep their selections so
   /// they can be reviewed and retried; successful ones are already cleared.
@@ -1088,6 +1159,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     List<_SubmitOutcome> results,
   ) {
     final okCount = results.where((o) => o.ok).length;
+    final unpaid = _unpaidOutcomes(results);
     // How many publications were submitted per (date, meal): when a meal was
     // split across publications, each row must identify its own publication
     // (by its item names) instead of repeating the bare meal label.
@@ -1147,6 +1219,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           'try again.',
           style: FxText.bodySm(),
         ),
+        if (unpaid.isNotEmpty) _paySection(unpaid),
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -1215,6 +1288,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               : result['error']?.toString() ??
                   'Unable to create your booking. Please try again.',
           itemNames: itemNames.join(', '),
+          booking: ok && result['data'] is FoodBooking
+              ? result['data'] as FoodBooking
+              : null,
         ));
         if (ok && mounted) {
           setState(() {

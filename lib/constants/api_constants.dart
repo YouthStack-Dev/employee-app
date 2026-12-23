@@ -56,6 +56,10 @@ class ApiConstants {
 
   static String foodBookingCancel(String bookingId) =>
       '/api/v1/bookings/${Uri.encodeComponent(bookingId)}/cancel';
+  static String foodBookingPayments(String bookingId) =>
+      '/api/v1/bookings/${Uri.encodeComponent(bookingId)}/payments';
+  static String foodPayment(String paymentId) =>
+      '/api/v1/payments/${Uri.encodeComponent(paymentId)}';
   static String foodBookingCancellationRequests(String bookingId) =>
       '/api/v1/bookings/${Uri.encodeComponent(bookingId)}/cancellation-requests';
   static String foodBookingCollection(String bookingId) =>

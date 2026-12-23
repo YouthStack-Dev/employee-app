@@ -149,6 +149,20 @@ class _FakeFoodService implements FoodService {
     }
     return {'success': true, 'data': collection};
   }
+
+  @override
+  Future<Map<String, dynamic>> createPayment({
+    required String bookingId,
+    required String customerPhone,
+    String? idempotencyKey,
+  }) async =>
+      {'success': false, 'error': 'not used'};
+
+  @override
+  Future<Map<String, dynamic>> fetchPayment({
+    required String paymentId,
+  }) async =>
+      {'success': false, 'error': 'not used'};
 }
 
 String _futureDate([int offset = 1]) {

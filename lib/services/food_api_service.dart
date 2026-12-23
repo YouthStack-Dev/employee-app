@@ -12,6 +12,7 @@ import '../models/food_cancellation_request_model.dart';
 import '../models/food_collection_model.dart';
 import '../models/food_config_model.dart';
 import '../models/food_menu_model.dart';
+import '../models/food_payment_model.dart';
 import '../models/food_session_model.dart';
 
 /// Isolated error handling for the MealFleet (Food) API.
@@ -266,6 +267,28 @@ class FoodApiService {
       ApiConstants.foodBookingCollection(bookingId),
     );
     return FoodCollection.fromJson(data);
+  }
+
+  /// POST /api/v1/bookings/{id}/payments — starts a Cashfree payment for a
+  /// `PENDING_PAYMENT` booking. Requires an `Idempotency-Key` header
+  /// (8..100 chars) and the payer's `customer_phone`.
+  Future<FoodPayment> createPayment({
+    required String bookingId,
+    required String customerPhone,
+    required String idempotencyKey,
+  }) async {
+    final data = await _postObject(
+      ApiConstants.foodBookingPayments(bookingId),
+      data: {'customer_phone': customerPhone},
+      headers: {'Idempotency-Key': idempotencyKey},
+    );
+    return FoodPayment.fromJson(data);
+  }
+
+  /// GET /api/v1/payments/{id} — payment status (for post-checkout polling).
+  Future<FoodPayment> fetchPayment(String paymentId) async {
+    final data = await _getObject(ApiConstants.foodPayment(paymentId));
+    return FoodPayment.fromJson(data);
   }
 
   Future<List<Map<String, dynamic>>> _getList(

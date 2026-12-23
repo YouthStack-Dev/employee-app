@@ -11,6 +11,7 @@ import '../services/food_service.dart';
 import '../widgets/connectivity_widgets.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
+import 'food_payment_screen.dart';
 
 /// The authenticated employee's MealFleet bookings with cancellation and
 /// pickup details.
@@ -317,6 +318,25 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     );
   }
 
+  /// Opens the payment flow for a PENDING_PAYMENT booking. The list is
+  /// refreshed on return either way — the payment outcome (and the booking
+  /// status it drives) is authoritative only from the server.
+  Future<void> _openPay(FoodBooking booking) async {
+    final paid = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => FoodPaymentScreen(
+          booking: booking,
+          foodService: _foodService,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (paid == true) {
+      FxSnackbar.showSuccess(context, 'Payment successful');
+    }
+    await _fetch();
+  }
+
   @override
   Widget build(BuildContext context) {
     final visible = _visibleBookings;
@@ -496,6 +516,8 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
         !hasPendingRequest;
     final canPickup =
         booking.status == 'CONFIRMED' && booking.fulfillmentStatus == 'READY';
+    final canPay = booking.status == 'PENDING_PAYMENT' &&
+        (booking.id ?? '').isNotEmpty;
 
     final footer = <String>[
       if (total.isNotEmpty) 'Total ₹$total',
@@ -576,12 +598,20 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
             const SizedBox(height: 10),
             _cancellationStatus(request),
           ],
-          if (canCancel || canPickup) ...[
+          if (canPay || canCancel || canPickup) ...[
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
+                if (canPay)
+                  _actionButton(
+                    key: Key('pay_booking_${booking.id}'),
+                    label: 'Pay',
+                    icon: Icons.lock_rounded,
+                    color: _greenText,
+                    onTap: () => _openPay(booking),
+                  ),
                 if (canPickup)
                   _actionButton(
                     key: Key('pickup_booking_${booking.id}'),
