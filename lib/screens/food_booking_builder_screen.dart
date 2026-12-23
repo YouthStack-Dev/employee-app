@@ -808,8 +808,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     setPageState(() {});
   }
 
-  /// Sets an item's exact quantity from the review page (1..100). The ✕
-  /// control removes the line; the stepper never drops below one.
+  /// Sets an item's exact quantity from the review page (1..100). A
+  /// quantity of zero removes the line — so stepping one below a single
+  /// unit deletes it, exactly like clearing it on the order page.
   void _setReviewItemQty(
     DateTime date,
     String meal,
@@ -818,6 +819,10 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     StateSetter setPageState,
   ) {
     if (itemId.isEmpty) return;
+    if (quantity <= 0) {
+      _removeReviewItem(date, meal, itemId, setPageState);
+      return;
+    }
     setState(() {
       final perMeal = _byDate[_dateKey(date)]?.quantities[meal];
       if (perMeal == null) return;
@@ -848,7 +853,44 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     }
   }
 
-  /// Compact [−]/[+] control used on the review page item rows.
+  /// Compact [−] qty [+] control on the review page item rows — the same
+  /// shape as the order page's stepper. Stepping below one removes the line.
+  Widget _reviewStepper({
+    required Key minusKey,
+    required Key plusKey,
+    required int qty,
+    required VoidCallback onMinus,
+    required VoidCallback onPlus,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _reviewStepButton(
+          key: minusKey,
+          icon: Icons.remove_rounded,
+          enabled: true,
+          onTap: onMinus,
+        ),
+        SizedBox(
+          width: 26,
+          child: Center(
+            child: Text(
+              '$qty',
+              style: FxText.titleSm(color: FoodColors.slate900),
+            ),
+          ),
+        ),
+        _reviewStepButton(
+          key: plusKey,
+          icon: Icons.add_rounded,
+          enabled: qty < 100,
+          onTap: onPlus,
+        ),
+      ],
+    );
+  }
+
+  /// One stepper square of the review page's [−] qty [+] control.
   Widget _reviewStepButton({
     required Key key,
     required IconData icon,
@@ -1062,25 +1104,20 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                       ),
                     ),
                   ),
-                  _reviewStepButton(
-                    key: Key(
+                  _reviewStepper(
+                    minusKey: Key(
                         'review_item_minus_${dateKey}_${meal}_${item.id ?? ''}'),
-                    icon: Icons.remove_rounded,
-                    enabled: qty(item) > 1,
-                    onTap: () => _setReviewItemQty(
+                    plusKey: Key(
+                        'review_item_plus_${dateKey}_${meal}_${item.id ?? ''}'),
+                    qty: qty(item),
+                    onMinus: () => _setReviewItemQty(
                       date,
                       meal,
                       item.id ?? '',
                       qty(item) - 1,
                       setPageState,
                     ),
-                  ),
-                  _reviewStepButton(
-                    key: Key(
-                        'review_item_plus_${dateKey}_${meal}_${item.id ?? ''}'),
-                    icon: Icons.add_rounded,
-                    enabled: qty(item) < 100,
-                    onTap: () => _setReviewItemQty(
+                    onPlus: () => _setReviewItemQty(
                       date,
                       meal,
                       item.id ?? '',
@@ -2386,7 +2423,7 @@ class _EditQuantityDialogState extends State<_EditQuantityDialog> {
 
   void _submit() {
     final value = int.tryParse(_controller.text.trim());
-    Navigator.pop(context, value == null || value < 1 ? widget.current : value);
+    Navigator.pop(context, value ?? widget.current);
   }
 
   @override

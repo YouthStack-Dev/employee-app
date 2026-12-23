@@ -3095,19 +3095,26 @@ void main() {
       '₹51.00',
     );
 
-    // The stepper stops at one — removing the line is the ✕'s job.
+    // The stepper matches the order page: [−] qty [+] …
     await _tap(
       tester,
       find.byKey(
           Key('review_item_minus_${_dateKey(_today())}_BREAKFAST_pit_1')),
     );
     expect(find.text('Masala Dosa × 1'), findsOneWidget);
+
+    // …and stepping one below a single unit removes the line, exactly
+    // like clearing the item on the order page.
     await _tap(
       tester,
       find.byKey(
           Key('review_item_minus_${_dateKey(_today())}_BREAKFAST_pit_1')),
     );
-    expect(find.text('Masala Dosa × 1'), findsOneWidget);
-    expect(_reviewCardCount(tester), 1);
+    expect(find.text('Masala Dosa × 1'), findsNothing);
+    expect(_reviewCardCount(tester), 0);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('review_total'))).data,
+      '₹0.00',
+    );
   });
 }
