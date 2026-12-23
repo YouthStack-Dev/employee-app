@@ -321,18 +321,20 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Web `FoodBookingSection` shell: gradient header + pill tabs.
-            FoodGradientHeader(
-              title: 'Food / Meal Booking',
-              subtitle: 'Order your daily meal from the office menu',
-              onBack: Navigator.canPop(context)
-                  ? () => Navigator.pop(context)
-                  : null,
-            ),
+            // Web shell tabs (no banner): Order Food goes back to ordering.
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+              padding: const EdgeInsets.fromLTRB(12, 10, 20, 6),
               child: Row(
                 children: [
+                  if (Navigator.canPop(context)) ...[
+                    IconButton(
+                      tooltip: 'Back',
+                      icon: const Icon(Icons.arrow_back_rounded,
+                          color: FoodColors.slate700),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
                   Expanded(
                     child: FoodShellTab(
                       label: 'Order Food',

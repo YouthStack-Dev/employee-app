@@ -12,12 +12,13 @@ import 'food_bookings_screen.dart';
 
 /// Multi-date, multi-meal booking builder (local selection only).
 ///
-/// The employee picks one or more service dates (today … today+30). Each
-/// date loads its **own** published menus, and meals/quantities are selected
-/// independently per date — selections are preserved while switching between
-/// dates and are dropped only when their date is removed. Each selected
-/// date/meal keeps its own publication id and its own publication item ids;
-/// ids are never reused across dates.
+/// The employee browses one service date at a time (today … today+30), like
+/// the web booking flow: touching a date switches to it and loads its
+/// published menus. Meals/quantities are kept per date, so the order
+/// accumulates across dates just by visiting them — selections survive
+/// switching and are dropped only from the review page. Each date/meal keeps
+/// its own publication id and its own publication item ids; ids are never
+/// reused across dates.
 ///
 /// Confirming the review submits one booking per selected publication
 /// through [FoodService.createBooking] (one date + meal may span several
@@ -95,10 +96,12 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
 
   late final FoodService _foodService;
 
-  /// Selected service dates, ascending, without duplicates.
+  /// Service dates visited so far, ascending, without duplicates — the
+  /// dates whose cart items take part in review and submission.
   late final List<DateTime> _dates;
 
   /// The date whose menus are on screen right now; always one of [_dates].
+  /// This is the only date card shown as selected (web parity).
   late DateTime _activeDate;
 
   /// Monday of the week currently shown in the date selector.
@@ -357,44 +360,24 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         '${DateFormat('MMM d').format(end)}';
   }
 
-  bool _isDateSelected(DateTime date) =>
-      _dates.any((d) => _dateKey(d) == _dateKey(date));
-
-  /// Tapping a date card: a new date becomes selected and active; an
-  /// already-selected (inactive) date becomes active. Tapping never
-  /// deselects (the card's close button does that).
+  /// Tapping a date card **switches to that date** — web `handleDateClick`:
+  /// exactly one date (the viewed one) is highlighted at a time and its
+  /// menus load. Items already picked for other dates stay in the cart, so
+  /// a multi-date order is built just by visiting each date.
   Future<void> _onDateCardTap(DateTime date) async {
     final d = DateTime(date.year, date.month, date.day);
-    if (!_isDateSelected(d)) {
-      setState(() {
-        _dates.add(d);
-        _dates.sort();
-        _activeDate = d;
-      });
-      await _load(d);
-    } else if (_dateKey(d) != _activeKey) {
-      await _switchDate(d);
-    }
-  }
-
-  Future<void> _switchDate(DateTime date) async {
-    final key = _dateKey(date);
-    if (key == _activeKey) return;
-    setState(() => _activeDate = date);
-    await _load(date);
-  }
-
-  void _removeDate(DateTime date) {
-    if (_dates.length <= 1) return;
-    final key = _dateKey(date);
+    if (_dateKey(d) == _activeKey) return;
     setState(() {
-      _dates.removeWhere((d) => _dateKey(d) == key);
-      // Drops only this date's menus, load state and selections.
-      _byDate.remove(key);
-      if (key == _activeKey) {
-        _activeDate = _dates.first;
+      _activeDate = d;
+      // Keep the visited date in the ordering set so anything ordered for
+      // it stays part of the cart, review and submission.
+      if (!_dates.any((x) => _dateKey(x) == _dateKey(d))) {
+        _dates
+          ..add(d)
+          ..sort();
       }
     });
+    await _load(d);
   }
 
   String _titleCase(String? value) {
@@ -1489,14 +1472,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Web `FoodBookingSection` shell: gradient header + pill tabs.
-            FoodGradientHeader(
-              title: 'Food / Meal Booking',
-              subtitle: 'Order your daily meal from the office menu',
-              onBack: Navigator.canPop(context)
-                  ? () => Navigator.maybePop(context)
-                  : null,
-            ),
             Expanded(
               child: RefreshIndicator(
                 color: FoodColors.blue600,
@@ -1654,13 +1629,24 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     );
   }
 
-  /// Order Food / My Bookings pill tabs (the web shell's tabs). Order Food
-  /// is selected on this screen; My Bookings opens the history.
+  /// Order Food / My Bookings pill tabs at the top of the screen — the web
+  /// shell's tabs, with a Back affordance when the builder was pushed.
+  /// Order Food is selected on this screen; My Bookings opens the history.
   Widget _tabs() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+      padding: const EdgeInsets.fromLTRB(12, 10, 20, 6),
       child: Row(
         children: [
+          if (Navigator.canPop(context)) ...[
+            IconButton(
+              key: const Key('food_builder_back'),
+              tooltip: 'Back',
+              icon: const Icon(Icons.arrow_back_rounded,
+                  color: FoodColors.slate700),
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            const SizedBox(width: 4),
+          ],
           Expanded(
             child: FoodShellTab(
               label: 'Order Food',
@@ -1777,18 +1763,18 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
 
   Widget _dateCard(DateTime date) {
     final key = _dateKey(date);
-    final selected = _isDateSelected(date);
+    // Web date picker: only the viewed date is highlighted; tapping any
+    // other date switches to it (the cart keeps every date's items).
     final active = key == _activeKey;
-    final removable = selected && _dates.length > 1;
     final hasMenus = (_byDate[key]?.menus.isNotEmpty ?? false);
     // The amber corner dot marks a date with items in the order (web parity).
     final inCart = _validCombos.any((entry) => _dateKey(entry.key) == key);
-    final foreground = selected
+    final foreground = active
         ? Colors.white
         : hasMenus
             ? FoodColors.slate800
             : FoodColors.slate400;
-    final muted = selected
+    final muted = active
         ? Colors.white.withValues(alpha: 0.9)
         : hasMenus
             ? FoodColors.slate500
@@ -1799,20 +1785,20 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       height: 88,
       margin: const EdgeInsets.only(right: 8),
       decoration: BoxDecoration(
-        color: selected
+        color: active
             ? FoodColors.blue600
             : hasMenus
                 ? Colors.white
                 : FoodColors.slate50,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: selected
+          color: active
               ? FoodColors.blue600
               : hasMenus
                   ? FoodColors.blue200
                   : FoodColors.slate200,
         ),
-        boxShadow: selected
+        boxShadow: active
             ? const [
                 BoxShadow(
                   color: Color(0x332563EB),
@@ -1828,9 +1814,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         child: Stack(
           children: [
             Padding(
-              padding: active
-                  ? const EdgeInsets.fromLTRB(6, 8, 6, 6)
-                  : const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -1869,7 +1853,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                     height: 6,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: selected
+                      color: active
                           ? Colors.white
                           : hasMenus
                               ? FoodColors.blue500
@@ -1890,24 +1874,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                     shape: BoxShape.circle,
                     color: FoodColors.amber400,
                     border: Border.all(color: Colors.white, width: 1),
-                  ),
-                ),
-              ),
-            if (removable)
-              Positioned(
-                top: 2,
-                left: 2,
-                child: InkWell(
-                  key: Key('date_remove_$key'),
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => _removeDate(date),
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 12,
-                      color: selected ? Colors.white : FoodColors.slate400,
-                    ),
                   ),
                 ),
               ),

@@ -348,20 +348,20 @@ void main() {
     expect(find.text('Pickup window has closed'), findsOneWidget);
   });
 
-  testWidgets('shows the web Food shell: gradient header and pill tabs',
-      (tester) async {
+  testWidgets('shows the pill tabs and the history heading', (tester) async {
     final service = _FakeFoodService(bookings: [_booking()]);
     await tester.pumpWidget(_wrap(service));
     await tester.pumpAndSettle();
 
-    expect(find.text('Food / Meal Booking'), findsOneWidget);
+    // No gradient banner — the tabs sit at the top.
+    expect(find.text('Food / Meal Booking'), findsNothing);
     expect(
       find.text('Order your daily meal from the office menu'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('Order Food'), findsOneWidget);
     expect(find.text('My Bookings'), findsOneWidget);
-    // The history heading stays below the shell.
+    // The history heading stays below the tabs.
     expect(find.text('My meal bookings'), findsOneWidget);
   });
 }

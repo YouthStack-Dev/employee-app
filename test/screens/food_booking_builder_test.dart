@@ -484,11 +484,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(FoodBookingBuilderScreen), findsOneWidget);
-    // Web-parity shell: the gradient header + pill tabs are on top.
-    expect(find.text('Food / Meal Booking'), findsOneWidget);
+    // No gradient banner — the ordering interface starts at the top.
+    expect(find.text('Food / Meal Booking'), findsNothing);
     expect(
       find.text('Order your daily meal from the office menu'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('Order Food'), findsOneWidget);
     // The builder received the injected service and loaded the meals.
@@ -1055,7 +1055,7 @@ void main() {
     expect(fake.requestedDates, [_dateKey(today), _dateKey(tomorrow)]);
   });
 
-  testWidgets('removing a date removes only that date\'s data',
+  testWidgets('touching a date switches to it instead of multi-selecting',
       (tester) async {
     final today = _today();
     final tomorrow = today.add(const Duration(days: 1));
@@ -1071,59 +1071,46 @@ void main() {
     await tester.pumpAndSettle();
 
     // Today: Breakfast ×1 (25.50).
-    await _tap(tester, find.text('Breakfast'));
-    await tester.pump();
-    await _tap(tester, find.byIcon(Icons.add_rounded));
-    await tester.pump();
+    await _selectMealQty(tester, 'Breakfast', 1);
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
       'Estimated total ₹25.50',
     );
 
-    // Tomorrow (now active): Dinner ×1 (20.00) → total 45.50.
+    // Touching tomorrow just switches to it (web `handleDateClick`): only
+    // the viewed date is highlighted and there is no remove affordance.
     await _selectDateInPicker(tester, tomorrow);
-    await _tap(tester, find.text('Dinner'));
-    await tester.pump();
-    await _tap(tester, find.byIcon(Icons.add_rounded));
-    await tester.pump();
-    expect(
-      tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
-      'Estimated total ₹45.50',
+    final todayChip = tester.widget<Container>(
+      _dateChip(_dateKey(today)),
     );
-    expect(
-      _dateRemove(_dateKey(today)),
-      findsOneWidget,
-    );
-
-    // Remove the ACTIVE date (tomorrow) → falls back to today untouched.
-    await _tap(tester, _dateRemove(_dateKey(tomorrow)));
-
-    // Tomorrow stays on the week row (every in-range day has a card) but
-    // is no longer a selected date: unselected styling, no remove button.
     final tomorrowChip = tester.widget<Container>(
       _dateChip(_dateKey(tomorrow)),
     );
     expect(
       (tomorrowChip.decoration! as BoxDecoration).color,
-      FoodColors.slate50,
+      FoodColors.blue600,
     );
-    expect(_dateRemove(_dateKey(tomorrow)), findsNothing);
-    expect(_dateChip(_dateKey(today)), findsOneWidget);
-    // Single date again → no remove affordance.
-    expect(_dateRemove(_dateKey(today)), findsNothing);
-    expect(find.text('Masala Dosa'), findsOneWidget);
-    expect(find.text('Tomato Soup'), findsNothing);
     expect(
-      tester
-          .widget<Text>(find.byKey(const Key('food_booking_qty_pit_1')))
-          .data,
-      '1',
+      (todayChip.decoration! as BoxDecoration).color,
+      Colors.white,
     );
+    expect(_dateRemove(_dateKey(today)), findsNothing);
+    expect(_dateRemove(_dateKey(tomorrow)), findsNothing);
+
+    // The cart keeps today's order while tomorrow's is added — the web
+    // cart accumulates across dates.
+    await _selectMealQty(tester, 'Dinner', 1);
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
-      'Estimated total ₹25.50',
+      'Estimated total ₹45.50',
     );
-    // Removal itself never triggers a fetch.
+
+    // Switching back to today shows its own selection again.
+    await _tapDateChip(tester, _dateKey(today));
+    await tester.pumpAndSettle();
+    expect(find.text('Masala Dosa'), findsOneWidget);
+    expect(find.text('Tomato Soup'), findsNothing);
+    expect(_cartSummary(tester), '2 meals · 2 items');
     expect(fake.requestedDates, [_dateKey(today), _dateKey(tomorrow)]);
   });
 
@@ -1571,7 +1558,7 @@ void main() {
   // ---------------------------------------------------------------------
 
   testWidgets(
-      'selection screen leads with the web gradient header and pill tabs',
+      'selection screen starts with the pill tabs — no gradient banner',
       (tester) async {
     final fake = _FakeFoodService(menus: [
       _pub('pub_t', 'BREAKFAST', [_srcDosa]),
@@ -1579,16 +1566,15 @@ void main() {
     await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
-    // Web `FoodBookingSection` shell: the gradient header (title + subtitle)
-    // sits above the Order Food / My Bookings pill tabs.
-    expect(find.text('Food / Meal Booking'), findsOneWidget);
+    // The blue "Food / Meal Booking" banner is gone; the ordering interface
+    // starts with the Order Food / My Bookings pill tabs.
+    expect(find.text('Food / Meal Booking'), findsNothing);
     expect(
       find.text('Order your daily meal from the office menu'),
-      findsOneWidget,
+      findsNothing,
     );
-    final headerTop = tester.getTopLeft(find.text('Food / Meal Booking')).dy;
     final tabsTop = tester.getTopLeft(find.text('Order Food')).dy;
-    expect(headerTop, lessThan(tabsTop));
+    expect(tabsTop, lessThan(80));
     expect(
       tabsTop,
       lessThan(tester.getTopLeft(find.text('Breakfast')).dy),
