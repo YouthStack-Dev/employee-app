@@ -737,7 +737,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   }
 
   /// Top action row of the dedicated Review Order page — web parity:
-  /// a "Back to menu" action and the "Review your order" heading.
+  /// a "Back to menu" action and the "Review your order" heading. The
+  /// heading gets the full remaining width so it never truncates.
   Widget _reviewTopBar(BuildContext pageContext) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 16, 4),
@@ -754,7 +755,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               textStyle: FxText.titleSm(color: FoodColors.slate700),
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Review your order',
@@ -764,7 +765,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               style: FxText.headlineSm(color: FoodColors.slate900),
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
         ],
       ),
     );
@@ -781,6 +782,28 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       if (sel == null) return;
       sel.selectedMeals.remove(meal);
       sel.quantities.remove(meal);
+    });
+    setPageState(() {});
+  }
+
+  /// Removes a single item from one (date, meal) selection — the rest of
+  /// the card's items stay. When the last item goes, the card disappears
+  /// with it.
+  void _removeReviewItem(
+    DateTime date,
+    String meal,
+    String itemId,
+    StateSetter setPageState,
+  ) {
+    if (itemId.isEmpty) return;
+    setState(() {
+      final sel = _byDate[_dateKey(date)];
+      if (sel == null) return;
+      sel.quantities[meal]?.remove(itemId);
+      if (_orderedItemQuantities(sel, meal).isEmpty) {
+        sel.selectedMeals.remove(meal);
+        sel.quantities.remove(meal);
+      }
     });
     setPageState(() {});
   }
@@ -864,12 +887,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 'Estimated total ₹${_money(_grandTotal)}',
                 style: FxText.bodySm(color: FoodColors.slate500),
               ),
-              const SizedBox(height: 4),
-              Text(
-                'No booking has been placed yet — prices are for display only.',
-                textAlign: TextAlign.center,
-                style: FxText.bodySm(color: FoodColors.slate500),
-              ),
               const SizedBox(height: 12),
               FxPrimaryButton(
                 key: const Key('review_confirm'),
@@ -880,13 +897,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 height: 52,
                 radius: 14,
                 onPressed: submitting || n == 0 ? null : onConfirm,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Each meal is booked separately. Your company is billed '
-                '(no payment needed).',
-                textAlign: TextAlign.center,
-                style: FxText.bodySm(color: FoodColors.slate500),
               ),
             ],
           ),
@@ -974,6 +984,24 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                   Text(
                     '₹${_money(qty(item) * _priceOf(item))}',
                     style: FxText.titleSm(color: FoodColors.slate900),
+                  ),
+                  // Per-item delete: a meal card holding several items can
+                  // drop just one of them without losing the rest.
+                  IconButton(
+                    key: Key(
+                        'review_item_remove_${dateKey}_${meal}_${item.id ?? ''}'),
+                    tooltip: 'Remove item',
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints.tightFor(width: 30, height: 30),
+                    icon: const Icon(Icons.close_rounded,
+                        size: 15, color: FoodColors.slate400),
+                    onPressed: () => _removeReviewItem(
+                      date,
+                      meal,
+                      item.id ?? '',
+                      setPageState,
+                    ),
                   ),
                 ],
               ),

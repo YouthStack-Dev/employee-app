@@ -671,7 +671,12 @@ void main() {
     );
     expect(
       find.text('No booking has been placed yet — prices are for display only.'),
-      findsOneWidget,
+      findsNothing,
+    );
+    expect(
+      find.text('Each meal is booked separately. Your company is billed '
+          '(no payment needed).'),
+      findsNothing,
     );
   });
 
@@ -1280,7 +1285,7 @@ void main() {
     );
     expect(
       find.text('No booking has been placed yet — prices are for display only.'),
-      findsOneWidget,
+      findsNothing,
     );
   });
 
@@ -1320,7 +1325,7 @@ void main() {
     expect(
       find.text(
           'No booking has been placed yet — prices are for display only.'),
-      findsOneWidget,
+      findsNothing,
     );
 
     await _confirmBooking(tester);
@@ -2973,5 +2978,61 @@ void main() {
       expect(buttonRect.top, lessThanOrEqualTo(part.top));
       expect(buttonRect.bottom, greaterThanOrEqualTo(part.bottom));
     }
+  });
+
+  testWidgets('a review card can drop a single item and keep the rest',
+      (tester) async {
+    final fake = _FakeFoodService(menus: [
+      _pub('pub_b', 'BREAKFAST', [_dosa, _idli]),
+    ]);
+    await tester.pumpWidget(
+      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    );
+    await tester.pumpAndSettle();
+
+    // Two items in one meal: Masala Dosa ×1 and Idli ×1.
+    await _selectMealQty(tester, 'Breakfast', 1);
+    await _tap(
+      tester,
+      find
+          .descendant(
+            of: find.byKey(const Key('meal_section_BREAKFAST')),
+            matching: find.byIcon(Icons.add_rounded),
+          )
+          .at(1),
+    );
+    await _openReview(tester);
+    expect(find.text('Masala Dosa × 1'), findsOneWidget);
+    expect(find.text('Idli × 1'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('review_total'))).data,
+      '₹55.50',
+    );
+
+    // Drop just the Idli line — the Dosa and the card stay.
+    await _tap(
+      tester,
+      find.byKey(
+          Key('review_item_remove_${_dateKey(_today())}_BREAKFAST_pit_2')),
+    );
+    expect(find.text('Idli × 1'), findsNothing);
+    expect(find.text('Masala Dosa × 1'), findsOneWidget);
+    expect(_reviewCardCount(tester), 1);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('review_total'))).data,
+      '₹25.50',
+    );
+
+    // Dropping the last item takes the empty card with it.
+    await _tap(
+      tester,
+      find.byKey(
+          Key('review_item_remove_${_dateKey(_today())}_BREAKFAST_pit_1')),
+    );
+    expect(_reviewCardCount(tester), 0);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('review_total'))).data,
+      '₹0.00',
+    );
   });
 }
