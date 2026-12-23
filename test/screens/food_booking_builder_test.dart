@@ -313,6 +313,24 @@ const PublicationItem _dal = PublicationItem(
   dietaryType: 'VEG',
 );
 
+/// Stage 7.9 fixtures: explicit non-veg, and a dietary value the API gives
+/// no veg/non-veg evidence for (must render no indicator at all).
+const PublicationItem _chicken = PublicationItem(
+  id: 'pit_chicken',
+  itemName: 'Chicken Curry',
+  price: '₹180.00',
+  isAvailable: true,
+  dietaryType: 'NON_VEG',
+);
+
+const PublicationItem _mystery = PublicationItem(
+  id: 'pit_mystery',
+  itemName: 'Chef Special',
+  price: '₹90.00',
+  isAvailable: true,
+  dietaryType: 'UNKNOWN',
+);
+
 /// Selects [target] from the weekly date cards (adding it if needed).
 Future<void> _addDate(WidgetTester tester, DateTime target) async {
   await _selectDateInPicker(tester, target);
@@ -424,6 +442,24 @@ int _reviewCardCount(WidgetTester tester) => find
     )
     .evaluate()
     .length;
+
+/// Border color of the dietary square indicator for [itemId] (Stage 7.9).
+Color _dietaryBorderColor(WidgetTester tester, String itemId) {
+  final container =
+      tester.widget<Container>(find.byKey(Key('dietary_mark_$itemId')));
+  final decoration = container.decoration! as BoxDecoration;
+  return (decoration.border! as Border).top.color;
+}
+
+/// Dot color inside the dietary square indicator for [itemId] (Stage 7.9).
+Color _dietaryDotColor(WidgetTester tester, String itemId) => tester
+    .widget<Icon>(
+      find.descendant(
+        of: find.byKey(Key('dietary_mark_$itemId')),
+        matching: find.byIcon(Icons.circle),
+      ),
+    )
+    .color!;
 
 FoodBooking _booking(
   String serviceDate,
@@ -2749,5 +2785,126 @@ void main() {
       tester.widget<Text>(find.byKey(const Key('review_total'))).data,
       '₹120.00',
     );
+  });
+
+  // ---------------------------------------------------------------------
+  // Stage 7.9 — veg (green) / non-veg (red) indicator colors
+  // ---------------------------------------------------------------------
+
+  testWidgets(
+      'veg item shows a green indicator and non-veg item shows a red one, '
+      'aligned consistently', (tester) async {
+    _setLargeViewport(tester);
+    final fake = _FakeFoodService(menus: [
+      _pub('pub_dinner_diet', 'DINNER', [_gobi, _chicken]),
+    ]);
+    await tester.pumpWidget(
+      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Chicken Curry'));
+    await tester.pumpAndSettle();
+
+    // Border + dot take the classification color.
+    expect(_dietaryBorderColor(tester, 'pit_gobi'), const Color(0xFF16A34A));
+    expect(_dietaryDotColor(tester, 'pit_gobi'), const Color(0xFF16A34A));
+    expect(
+        _dietaryBorderColor(tester, 'pit_chicken'), const Color(0xFFDC2626));
+    expect(_dietaryDotColor(tester, 'pit_chicken'), const Color(0xFFDC2626));
+
+    // Same size/shape, same horizontal alignment, same offset from the
+    // item-name baseline for both classifications.
+    final vegMark = find.byKey(const Key('dietary_mark_pit_gobi'));
+    final nonVegMark = find.byKey(const Key('dietary_mark_pit_chicken'));
+    // Identical footprint for both: 14x14 mark (17 high incl. top margin).
+    expect(tester.getSize(vegMark), tester.getSize(nonVegMark));
+    expect(tester.getSize(vegMark), const Size(14, 17));
+    expect(tester.getTopLeft(vegMark).dx,
+        closeTo(tester.getTopLeft(nonVegMark).dx, 0.01));
+    expect(
+      tester.getTopLeft(vegMark).dy - tester.getTopLeft(find.text('Gobi 65')).dy,
+      closeTo(
+        tester.getTopLeft(nonVegMark).dy -
+            tester.getTopLeft(find.text('Chicken Curry')).dy,
+        0.01,
+      ),
+    );
+
+    // The review card shows the same indicators with the same colors.
+    await _tap(tester, dinnerAdds().at(0));
+    await _tap(tester, dinnerAdds().at(1));
+    await _openReview(tester);
+    expect(_dietaryBorderColor(tester, 'pit_gobi'), const Color(0xFF16A34A));
+    expect(
+        _dietaryBorderColor(tester, 'pit_chicken'), const Color(0xFFDC2626));
+    expect(_dietaryDotColor(tester, 'pit_chicken'), const Color(0xFFDC2626));
+  });
+
+  testWidgets('dietary aliases classify as veg / non-veg', (tester) async {
+    _setLargeViewport(tester);
+    const aliasVeg = PublicationItem(
+      id: 'pit_alias_veg',
+      itemName: 'Alias Veg Dish',
+      price: '₹10.00',
+      isAvailable: true,
+      dietaryType: 'VEGETARIAN',
+    );
+    const aliasNonVegHyphen = PublicationItem(
+      id: 'pit_alias_nv1',
+      itemName: 'Alias NonVeg Dish',
+      price: '₹10.00',
+      isAvailable: true,
+      dietaryType: 'NON-VEG',
+    );
+    const aliasNonVegPlain = PublicationItem(
+      id: 'pit_alias_nv2',
+      itemName: 'Alias Plain Dish',
+      price: '₹10.00',
+      isAvailable: true,
+      dietaryType: 'NONVEG',
+    );
+    final fake = _FakeFoodService(menus: [
+      _pub('pub_dinner_alias', 'DINNER',
+          [aliasVeg, aliasNonVegHyphen, aliasNonVegPlain]),
+    ]);
+    await tester.pumpWidget(
+      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+        _dietaryBorderColor(tester, 'pit_alias_veg'), const Color(0xFF16A34A));
+    expect(_dietaryBorderColor(tester, 'pit_alias_nv1'),
+        const Color(0xFFDC2626));
+    expect(_dietaryBorderColor(tester, 'pit_alias_nv2'),
+        const Color(0xFFDC2626));
+  });
+
+  testWidgets(
+      'unknown or missing dietary type shows no indicator (never veg)',
+      (tester) async {
+    _setLargeViewport(tester);
+    const noDietary = PublicationItem(
+      id: 'pit_plain',
+      itemName: 'Plain Rice',
+      price: '₹10.00',
+      isAvailable: true,
+    );
+    final fake = _FakeFoodService(menus: [
+      _pub('pub_dinner_unknown', 'DINNER', [_gobi, _mystery, noDietary]),
+    ]);
+    await tester.pumpWidget(
+      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    );
+    await tester.pumpAndSettle();
+
+    // Control: the known-veg item does render its mark.
+    expect(find.byKey(const Key('dietary_mark_pit_gobi')), findsOneWidget);
+    expect(_dietaryBorderColor(tester, 'pit_gobi'), const Color(0xFF16A34A));
+    // UNKNOWN and missing render no mark at all.
+    expect(find.byKey(const Key('dietary_mark_pit_mystery')), findsNothing);
+    expect(find.byKey(const Key('dietary_mark_pit_plain')), findsNothing);
+    expect(find.text('Chef Special'), findsOneWidget);
+    expect(find.text('Plain Rice'), findsOneWidget);
   });
 }

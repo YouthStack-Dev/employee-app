@@ -423,6 +423,42 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
 
   String _money(double value) => value.toStringAsFixed(2);
 
+  /// Vegetarian / non-vegetarian indicator colors (Stage 7.9).
+  static const Color _vegColor = Color(0xFF16A34A);
+  static const Color _nonVegColor = Color(0xFFDC2626);
+
+  /// Indicator color for a raw `dietary_type`, or null when the value gives
+  /// no evidence either way. VEG / VEGETARIAN → green; NON_VEG / NON-VEG /
+  /// NONVEG → red; anything else (unknown, missing, blank) → null, so such
+  /// items never render a misleading veg/non-veg mark.
+  Color? _dietaryColor(String? dietaryType) {
+    final normalized = (dietaryType ?? '')
+        .trim()
+        .toUpperCase()
+        .replaceAll(RegExp(r'[\s\-_]'), '');
+    if (normalized == 'VEG' || normalized == 'VEGETARIAN') return _vegColor;
+    if (normalized == 'NONVEG') return _nonVegColor;
+    return null;
+  }
+
+  /// The square-with-dot dietary indicator in [color]: identical size,
+  /// shape and border/dot styling for veg and non-veg alike.
+  Widget _dietaryMark(Key key, Color color, {bool topAligned = false}) {
+    return Container(
+      key: key,
+      width: 14,
+      height: 14,
+      margin: EdgeInsets.only(top: topAligned ? 3 : 0),
+      decoration: BoxDecoration(
+        border: Border.all(color: color, width: 1.5),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Center(
+        child: Icon(Icons.circle, size: 6, color: color),
+      ),
+    );
+  }
+
   int _mealIndex(String? mealType) {
     final i = _mealOrder.indexOf((mealType ?? '').toUpperCase());
     return i == -1 ? _mealOrder.length : i;
@@ -974,24 +1010,10 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(
                 children: [
-                  if ((item.dietaryType ?? '').toUpperCase() == 'VEG') ...[
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: const Color(0xFF16A34A),
-                          width: 1.5,
-                        ),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.circle,
-                          size: 6,
-                          color: Color(0xFF16A34A),
-                        ),
-                      ),
+                  if (_dietaryColor(item.dietaryType) != null) ...[
+                    _dietaryMark(
+                      Key('dietary_mark_${item.id}'),
+                      _dietaryColor(item.dietaryType)!,
                     ),
                     const SizedBox(width: 8),
                   ],
@@ -1844,24 +1866,16 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     final meal = (publication.mealType ?? '').toUpperCase();
     final qty = _qty(meal, item.id ?? '');
     final price = item.price == null ? '' : '₹${_money(_priceOf(item))}';
-    final isVeg = (item.dietaryType ?? '').toUpperCase() == 'VEG';
+    final dietaryColor = _dietaryColor(item.dietaryType);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (isVeg) ...[
-          Container(
-            key: Key('veg_mark_${item.id}'),
-            width: 14,
-            height: 14,
-            margin: const EdgeInsets.only(top: 3),
-            decoration: BoxDecoration(
-              border: Border.all(color: const Color(0xFF16A34A), width: 1.5),
-              borderRadius: BorderRadius.circular(3),
-            ),
-            child: const Center(
-              child: Icon(Icons.circle, size: 6, color: Color(0xFF16A34A)),
-            ),
+        if (dietaryColor != null) ...[
+          _dietaryMark(
+            Key('dietary_mark_${item.id}'),
+            dietaryColor,
+            topAligned: true,
           ),
           const SizedBox(width: 8),
         ],

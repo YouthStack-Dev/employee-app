@@ -272,6 +272,76 @@ void main() {
           find.text('Online ordering is not enabled yet — no order has been placed.'),
           findsNothing);
     });
+
+    // Stage 7.9 — veg (green) / non-veg (red) square indicators, matching
+    // the booking builder. Unknown/missing dietary types render no mark.
+    testWidgets('veg shows green and non-veg shows red indicator',
+        (tester) async {
+      // Tall surface so all three item cards are built (lazy list).
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      const vegItem = PublicationItem(
+        id: 'pit_veg',
+        itemName: 'Garden Salad',
+        price: '10.00',
+        isAvailable: true,
+        dietaryType: 'VEG',
+      );
+      const nonVegItem = PublicationItem(
+        id: 'pit_nonveg',
+        itemName: 'Egg Curry',
+        price: '10.00',
+        isAvailable: true,
+        dietaryType: 'NON_VEG',
+      );
+      const unknownItem = PublicationItem(
+        id: 'pit_unknown',
+        itemName: 'Mystery Dish',
+        price: '10.00',
+        isAvailable: true,
+        dietaryType: 'UNKNOWN',
+      );
+      final publication =
+          _publication(items: const [vegItem, nonVegItem, unknownItem]);
+
+      await tester
+          .pumpWidget(_wrap(FoodMenuDetailScreen(publication: publication)));
+      await tester.pumpAndSettle();
+
+      Color borderColorOf(int index) {
+        final container = tester
+            .widget<Container>(find.byKey(Key('dietary_mark_$index')));
+        final decoration = container.decoration! as BoxDecoration;
+        return (decoration.border! as Border).top.color;
+      }
+
+      Color dotColorOf(int index) => tester
+          .widget<Icon>(
+            find.descendant(
+              of: find.byKey(Key('dietary_mark_$index')),
+              matching: find.byIcon(Icons.circle),
+            ),
+          )
+          .color!;
+
+      expect(borderColorOf(0), const Color(0xFF16A34A));
+      expect(dotColorOf(0), const Color(0xFF16A34A));
+      expect(borderColorOf(1), const Color(0xFFDC2626));
+      expect(dotColorOf(1), const Color(0xFFDC2626));
+      // Unknown dietary type: no indicator (never shown as veg).
+      expect(find.byKey(const Key('dietary_mark_2')), findsNothing);
+      expect(find.text('Mystery Dish'), findsOneWidget);
+
+      // Consistent size and alignment for both classifications.
+      final vegMark = find.byKey(const Key('dietary_mark_0'));
+      final nonVegMark = find.byKey(const Key('dietary_mark_1'));
+      // Identical footprint for both: 14x14 mark (17 high incl. top margin).
+      expect(tester.getSize(vegMark), tester.getSize(nonVegMark));
+      expect(tester.getSize(vegMark), const Size(14, 17));
+      expect(tester.getTopLeft(vegMark).dx,
+          closeTo(tester.getTopLeft(nonVegMark).dx, 0.01));
+    });
   });
 
   group('FoodBookingsScreen', () {
