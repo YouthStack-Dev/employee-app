@@ -3,6 +3,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../constants/app_theme.dart';
+import '../constants/secure_config.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -144,24 +145,24 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
     if (routeDetails != null && routeDetails['driver_details'] != null) {
         final driverId = routeDetails['driver_details']['driver_id'];
 
-        final authProvider = Provider.of<AuthProvider>(context, listen: false);
-        
-        // Fetch from SharedPreferences as the ultimate fallback/source of truth
-        final prefs = await SharedPreferences.getInstance();
-        final prefsTenantId = prefs.getString('tenant_id');
-        
-        // Prioritize: Prefs (Source of Truth) -> Auth User -> Widget Arg -> Booking -> Default 'SAM001'
-        String tenantId = prefsTenantId ?? authProvider.user?.tenantId ?? widget.tenantId ?? booking['tenant_id']?.toString() ?? 'SAM001';
-        
-        // Handle case where API might return "1" as tenant_id, explicitly ignore it if we have a better one.
-        if (tenantId == '1' && (prefsTenantId != null || authProvider.user?.tenantId != null)) {
-            tenantId = prefsTenantId ?? authProvider.user!.tenantId!;
-        }
-        
-        final vendorId = routeDetails['vendor_details']?['vendor_id'] ?? '1';
+        // Prefer backend-provided firebase_location_path
+        final firebasePath = routeDetails['firebase_location_path']?.toString();
 
-        if (driverId != null) {
-            _subscribeToFirebase(tenantId.toString(), vendorId.toString(), driverId.toString());
+        if (firebasePath != null && firebasePath.isNotEmpty) {
+            _subscribeToFirebaseByPath(firebasePath);
+        } else if (driverId != null) {
+            // Fallback: construct path from components
+            final authProvider = Provider.of<AuthProvider>(context, listen: false);
+            final prefs = await SharedPreferences.getInstance();
+            final prefsTenantId = prefs.getString('tenant_id');
+            String tenantId = prefsTenantId ?? authProvider.user?.tenantId ?? widget.tenantId ?? booking['tenant_id']?.toString() ?? 'SAM001';
+            if (tenantId == '1' && (prefsTenantId != null || authProvider.user?.tenantId != null)) {
+                tenantId = prefsTenantId ?? authProvider.user!.tenantId!;
+            }
+            final vendorId = routeDetails['vendor_id']?.toString() ??
+                routeDetails['vendor_details']?['vendor_id']?.toString() ?? '1';
+            final path = 'drivers/$tenantId/$vendorId/$driverId';
+            _subscribeToFirebaseByPath(path);
         } else {
             _fail('Invalid Driver ID');
         }
@@ -180,13 +181,11 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
     }
   }
 
-  void _subscribeToFirebase(String tenantId, String vendorId, String driverId) {
-      final path = 'drivers/$tenantId/$vendorId/$driverId';
+  void _subscribeToFirebaseByPath(String path) {
       _driverRef = FirebaseDatabase.instance.ref(path);
       
       _driverSubscription = _driverRef!.onValue.listen((event) {
           final data = event.snapshot.value;
-          // print('TRACKING DEBUG: Data received: $data'); // Comment out to reduce noise if needed
           
           if (data != null && data is Map) {
              _timeoutTimer?.cancel(); // Success!
@@ -221,7 +220,9 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
   }
 
   Future<void> _fetchRoute(LatLng start, LatLng end) async {
-    PolylinePoints polylinePoints = PolylinePoints(apiKey: 'AIzaSyDKZXT8Yc26YuBRUHIsd7gbaxkzbwUH3r4');
+    final mapsKey = SecureConfig.mapsApiKey;
+    if (mapsKey.isEmpty) return;
+    PolylinePoints polylinePoints = PolylinePoints(apiKey: mapsKey);
     try {
       PolylineResult result = await polylinePoints.getRouteBetweenCoordinates(
         request: PolylineRequest(
@@ -311,6 +312,21 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
                   await launchUrl(uri);
               } else {
                    if (mounted) FxSnackbar.showError(context, 'Could not launch dialer');
+              }
+          } else if (status.isPermanentlyDenied) {
+              if (mounted) {
+                  final openSettings = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                          title: const Text('Permission Required'),
+                          content: const Text('Phone permission is permanently denied. Please enable it in Settings to call the driver.'),
+                          actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Open Settings')),
+                          ],
+                      ),
+                  );
+                  if (openSettings == true) openAppSettings();
               }
           } else {
                 if (mounted) FxSnackbar.showError(context, 'Phone permission required');
@@ -505,12 +521,25 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
       if (driverDetails == null) return const SizedBox();
 
       final speed = _driverData?['speed']?.toStringAsFixed(0) ?? '0';
-      final timestamp = _driverData?['timestamp'];
+      
+      // Prefer updated_at (ISO string from backend Firebase writer), fallback to timestamp (epoch from legacy)
       String timeString = '--:--';
-      if (timestamp != null) {
-         final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
+      final updatedAt = _driverData?['updated_at'];
+      final timestamp = _driverData?['timestamp'];
+      if (updatedAt is String && updatedAt.isNotEmpty) {
+         final date = DateTime.tryParse(updatedAt);
+         if (date != null) {
+           timeString = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+         }
+      } else if (timestamp != null) {
+         final date = DateTime.fromMillisecondsSinceEpoch(timestamp is int ? timestamp : int.tryParse(timestamp.toString()) ?? 0);
          timeString = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
       }
+
+      // Backend ETA
+      final etaTime = widget.booking['estimated_arrival_time']?.toString();
+      final etaStatus = widget.booking['current_eta_calculation_status']?.toString();
+      final etaSource = widget.booking['current_eta_routing_source']?.toString();
 
       return FxCard(
          padding: const EdgeInsets.all(18),
@@ -606,6 +635,43 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
                      ],
                    ),
                 ),
+                if (etaTime != null && etaTime.isNotEmpty) ...[
+                   const SizedBox(height: 12),
+                   Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                         color: etaStatus == 'FAILED'
+                             ? const Color(0xFFFFF3E0)
+                             : const Color(0xFFE8F5E9),
+                         borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            etaStatus == 'FAILED' ? Icons.info_outline_rounded : Icons.access_time_rounded,
+                            color: etaStatus == 'FAILED' ? const Color(0xFFE65100) : const Color(0xFF2E7D32),
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                               crossAxisAlignment: CrossAxisAlignment.start,
+                               children: [
+                                  Text(
+                                    _formatEtaLabel(etaSource, etaStatus),
+                                    style: FxText.bodySm(color: etaStatus == 'FAILED'
+                                        ? const Color(0xFFE65100)
+                                        : const Color(0xFF2E7D32)),
+                                  ),
+                                  Text(etaTime, style: FxText.titleSm()),
+                               ],
+                            ),
+                          ),
+                        ],
+                      ),
+                   ),
+                ],
                 const SizedBox(height: 12),
                 Row(
                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -630,5 +696,13 @@ class _TrackDriverScreenState extends State<TrackDriverScreen> {
             ],
          ),
       );
+  }
+
+  String _formatEtaLabel(String? source, String? status) {
+      if (status == 'FAILED') return 'ETA may be delayed';
+      if (source == 'GEODESIC') return 'Approximate ETA';
+      if (source == 'GOOGLE_TRAFFIC') return 'Estimated Arrival';
+      if (source == 'GOOGLE_STANDARD') return 'Estimated Arrival';
+      return 'Estimated Arrival';
   }
 }

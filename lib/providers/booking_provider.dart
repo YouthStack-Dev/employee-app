@@ -50,7 +50,7 @@ class BookingProvider with ChangeNotifier {
       return result;
     } catch (e) {
       _isLoadingHome = false;
-      _homeError = 'Unexpected error: $e';
+      _homeError = 'Something went wrong. Please try again.';
       notifyListeners();
       return {'success': false, 'error': _homeError};
     }

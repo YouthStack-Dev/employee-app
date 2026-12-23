@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_theme.dart';
@@ -158,16 +159,26 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
               button: true,
               label: 'Emergency SOS',
               child: GestureDetector(
-                onTap: _triggerSOS,
-                child: Container(
+                onTap: _isSendingSOS ? null : _triggerSOS,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
                   width: 60,
                   height: 60,
                   decoration: BoxDecoration(
-                    color: FxColors.error,
+                    color: _isSendingSOS ? FxColors.error.withOpacity(0.6) : FxColors.error,
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: FxShadows.button,
                   ),
-                  child: const Icon(Icons.warning_amber_rounded, color: FxColors.onError, size: 28),
+                  child: _isSendingSOS
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2.5,
+                          ),
+                        )
+                      : const Icon(Icons.warning_amber_rounded, color: FxColors.onError, size: 28),
                 ),
               ),
             ),
@@ -486,6 +497,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
             'drop_location': active.dropLocation,
             'route_details': active.routeDetails,
             'tenant_id': tenantId,
+            'estimated_arrival_time': active.estimatedArrivalTime,
+            'current_eta_calculation_status': active.currentEtaCalculationStatus,
+            'current_eta_routing_source': active.currentEtaRoutingSource,
           },
           tenantId: tenantId,
         ),
@@ -820,6 +834,52 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     );
   }
 
+  Widget _buildEtaIndicator(Booking b) {
+    final etaTime = b.estimatedArrivalTime;
+    final etaStatus = b.currentEtaCalculationStatus;
+    final etaSource = b.currentEtaRoutingSource;
+
+    String label;
+    Color labelColor;
+    Color bgColor;
+
+    if (etaStatus == 'FAILED') {
+      label = 'ETA may be delayed';
+      labelColor = const Color(0xFFE65100);
+      bgColor = const Color(0xFFFFF3E0);
+    } else if (etaSource == 'GEODESIC') {
+      label = 'Approximate ETA';
+      labelColor = const Color(0xFF1565C0);
+      bgColor = const Color(0xFFE3F2FD);
+    } else {
+      label = 'Estimated Arrival';
+      labelColor = const Color(0xFF2E7D32);
+      bgColor = const Color(0xFFE8F5E9);
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            etaStatus == 'FAILED' ? Icons.info_outline_rounded : Icons.access_time_rounded,
+            color: labelColor,
+            size: 16,
+          ),
+          const SizedBox(width: 8),
+          Text(label, style: FxText.bodySm(color: labelColor)),
+          const Spacer(),
+          Text(etaTime!, style: FxText.titleSm(color: labelColor)),
+        ],
+      ),
+    );
+  }
+
   Widget _activeRideCard(Booking b) {
     final formattedTime = _formatTime(b);
     final isLogin = b.logType == 'IN';
@@ -898,6 +958,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     drop: b.dropLocation ?? 'Drop-off',
                     isActive: true,
                   ),
+                  if (b.estimatedArrivalTime != null && b.estimatedArrivalTime!.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    _buildEtaIndicator(b),
+                  ],
                   const SizedBox(height: 18),
                   Container(
                     height: 1,
@@ -1440,7 +1504,23 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           ),
         );
       } else {
-        FxSnackbar.showError(context, 'Failed: ${result['error'] ?? 'Unknown'}');
+        final errorMsg = result['error'] ?? 'Unknown';
+        if (result['openSettings'] == true) {
+          final openSettings = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Permission Required'),
+              content: Text(errorMsg),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Open Settings')),
+              ],
+            ),
+          );
+          if (openSettings == true) openAppSettings();
+        } else {
+          FxSnackbar.showError(context, 'Failed: $errorMsg');
+        }
       }
     } finally {
       if (mounted) setState(() => _isSendingSOS = false);

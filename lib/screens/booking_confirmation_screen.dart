@@ -78,6 +78,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
         final employeeId = prefs.getString('employee_id');
 
         if (tenantId == null || employeeId == null) {
+            if (!mounted) return;
             setState(() {
                _error = 'User session invalid. Please login again.';
                _isLoading = false;
@@ -94,6 +95,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
         }).toList();
 
         if (bookingDates.isEmpty) {
+            if (!mounted) return;
             setState(() {
                _error = 'No valid working days selected.';
                _isLoading = false;
@@ -101,9 +103,16 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
             return;
         }
         
+        final employeeIdParsed = int.tryParse(employeeId);
+        if (employeeIdParsed == null) {
+            if (!mounted) return;
+            setState(() { _error = 'Something went wrong. Please try again.'; _isLoading = false; });
+            return;
+        }
+        
         final result = await _bookingService.createBooking(
             tenantId: tenantId,
-            employeeId: int.parse(employeeId),
+            employeeId: employeeIdParsed,
             bookingDates: bookingDates,
             shiftId: widget.selectedShift.shiftId!,
             logType: widget.selectedShift.logType,
@@ -146,6 +155,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                 );
              }
         } else {
+            if (!mounted) return;
             setState(() {
                _error = result['error'];
                _isLoading = false;

@@ -9,6 +9,7 @@ class AnnouncementProvider with ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   int _unreadCount = 0;
+  int _fetchSeq = 0;
 
   List<Announcement> get inbox => _inbox;
   bool get isLoading => _isLoading;
@@ -17,14 +18,19 @@ class AnnouncementProvider with ChangeNotifier {
 
   Future<void> fetchInbox({bool refresh = false}) async {
     if (_isLoading && !refresh) return;
-    
+
+    final seq = ++_fetchSeq;
+
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
       final result = await _service.getInbox();
-      
+
+      // A newer request superseded this one — drop the stale result.
+      if (seq != _fetchSeq) return;
+
       if (result['success']) {
         _inbox = result['data'] as List<Announcement>;
         _calculateUnreadCount();
@@ -32,10 +38,13 @@ class AnnouncementProvider with ChangeNotifier {
         _error = result['error'] ?? 'Failed to load announcements';
       }
     } catch (e) {
-      _error = e.toString();
+      if (seq != _fetchSeq) return;
+      _error = 'Failed to load announcements. Please try again.';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (seq == _fetchSeq) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -85,7 +94,7 @@ class AnnouncementProvider with ChangeNotifier {
       final currentIndex = _inbox.indexWhere((a) => a.announcementId == announcementId);
       if (currentIndex != -1) {
          _inbox[currentIndex] = originalAnnouncement;
-         _error = 'Failed to mark as read: $e';
+         _error = 'Failed to mark as read. Please try again.';
          _calculateUnreadCount();
          notifyListeners();
       }

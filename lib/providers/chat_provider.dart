@@ -132,7 +132,7 @@ class ChatProvider with ChangeNotifier {
       _safeNotify();
     }, onError: (Object e) {
       if (_isDisposed) return;
-      _error = 'Realtime connection error: $e';
+      _error = 'Connection lost. Please check your internet.';
       _safeNotify();
     });
 

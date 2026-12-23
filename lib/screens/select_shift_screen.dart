@@ -84,6 +84,7 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
         final inAll = (shiftResult['shifts']['in'] as List).cast<Shift>();
         final outAll = (shiftResult['shifts']['out'] as List).cast<Shift>();
 
+        if (!mounted) return;
         setState(() {
           _inShifts = Shift.visibleFor(inAll, viewerIsFemale: viewerIsFemale);
           _outShifts = Shift.visibleFor(outAll, viewerIsFemale: viewerIsFemale);
@@ -91,6 +92,7 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
           _isLoading = false;
         });
       } else {
+        if (!mounted) return;
         setState(() {
           _error = shiftResult['error'];
           _isLoading = false;
@@ -188,9 +190,16 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
         return;
       }
 
+      final employeeIdParsed = int.tryParse(employeeId);
+      if (employeeIdParsed == null) {
+        if (mounted) {
+          setState(() { _error = 'Something went wrong. Please try again.'; _isSubmitting = false; });
+        }
+        return;
+      }
       final result = await _bookingService.createBooking(
         tenantId: tenantId,
-        employeeId: int.parse(employeeId),
+        employeeId: employeeIdParsed,
         bookingDates: bookingDates,
         shiftId: shift.shiftId!,
         logType: shift.logType,

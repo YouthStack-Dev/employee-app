@@ -22,7 +22,7 @@ class ChatService {
     } on DioException catch (e) {
       return {'success': false, 'error': _parseError(e)};
     } catch (e) {
-      return {'success': false, 'error': e.toString()};
+      return {'success': false, 'error': 'Failed to open chat. Please try again.'};
     }
   }
 
@@ -43,7 +43,7 @@ class ChatService {
     } on DioException catch (e) {
       return {'success': false, 'error': _parseError(e)};
     } catch (e) {
-      return {'success': false, 'error': e.toString()};
+      return {'success': false, 'error': 'Failed to send message. Please try again.'};
     }
   }
 
@@ -86,7 +86,7 @@ class ChatService {
     } on DioException catch (e) {
       return {'success': false, 'error': _parseError(e)};
     } catch (e) {
-      return {'success': false, 'error': e.toString()};
+      return {'success': false, 'error': 'Failed to load messages. Please try again.'};
     }
   }
 
@@ -107,7 +107,7 @@ class ChatService {
     } on DioException catch (e) {
       return {'success': false, 'error': _parseError(e)};
     } catch (e) {
-      return {'success': false, 'error': e.toString()};
+      return {'success': false, 'error': 'Failed to update language. Please try again.'};
     }
   }
 
@@ -140,7 +140,7 @@ class ChatService {
       // works, but mark success=false so the caller can log/observe.
       return {'success': false, 'error': _parseError(e), 'languages': _fallbackLanguages()};
     } catch (e) {
-      return {'success': false, 'error': e.toString(), 'languages': _fallbackLanguages()};
+      return {'success': false, 'error': 'Failed to load languages', 'languages': _fallbackLanguages()};
     }
   }
 

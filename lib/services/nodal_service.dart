@@ -24,7 +24,7 @@ class NodalService {
     } on DioException catch (e) {
       return {'success': false, 'error': _friendly(e), 'code': e.response?.statusCode};
     } catch (e) {
-      return {'success': false, 'error': e.toString()};
+      return {'success': false, 'error': 'Something went wrong. Please try again.'};
     }
   }
 
@@ -49,7 +49,7 @@ class NodalService {
     } on DioException catch (e) {
       return {'success': false, 'error': _friendly(e), 'code': e.response?.statusCode, 'errorCode': _errorCode(e)};
     } catch (e) {
-      return {'success': false, 'error': e.toString()};
+      return {'success': false, 'error': 'Scan failed. Please try again.'};
     }
   }
 

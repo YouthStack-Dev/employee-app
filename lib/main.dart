@@ -40,7 +40,7 @@ void main() async {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                'Firebase Error:\n$e',
+                'Unable to initialize the app. Please restart or reinstall.',
                 style: const TextStyle(color: Colors.red, fontSize: 14),
                 textAlign: TextAlign.center,
               ),
@@ -62,6 +62,7 @@ class MyApp extends StatefulWidget {
 }
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class _MyAppState extends State<MyApp> {
 
@@ -88,6 +89,7 @@ class _MyAppState extends State<MyApp> {
       child: MaterialApp(
         title: 'Employee App',
         navigatorKey: navigatorKey,
+        scaffoldMessengerKey: scaffoldMessengerKey,
         theme: buildFxTheme(),
         scrollBehavior: const MaterialScrollBehavior().copyWith(
           physics: const BouncingScrollPhysics(),

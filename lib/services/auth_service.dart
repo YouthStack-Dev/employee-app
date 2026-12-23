@@ -55,10 +55,10 @@ class AuthService {
         // Save token and user details
         final prefs = await SharedPreferences.getInstance();
         if (accessToken != null) {
-          await prefs.setString('access_token', accessToken);
+          await prefs.setString('access_token', accessToken.toString());
         }
         if (refreshToken != null) {
-          await prefs.setString('refresh_token', refreshToken);
+          await prefs.setString('refresh_token', refreshToken.toString());
         }
         
         // CRITICAL FIX: Save the tenantId passed from the input argument
@@ -173,10 +173,10 @@ class AuthService {
         // Save token and user details
         final prefs = await SharedPreferences.getInstance();
         if (accessToken != null) {
-          await prefs.setString('access_token', accessToken);
+          await prefs.setString('access_token', accessToken.toString());
         }
         if (refreshToken != null) {
-          await prefs.setString('refresh_token', refreshToken);
+          await prefs.setString('refresh_token', refreshToken.toString());
         }
         
         await prefs.setString('tenant_id', tenantId);
@@ -249,10 +249,10 @@ class AuthService {
 
         final prefs = await SharedPreferences.getInstance();
         if (accessToken != null) {
-          await prefs.setString('access_token', accessToken);
+          await prefs.setString('access_token', accessToken.toString());
         }
         if (refreshToken != null) {
-          await prefs.setString('refresh_token', refreshToken);
+          await prefs.setString('refresh_token', refreshToken.toString());
         }
 
         await prefs.setString('tenant_id', tenantId);
@@ -345,8 +345,8 @@ class AuthService {
         final passwordSetToken = data['password_set_token'];
 
         final prefs = await SharedPreferences.getInstance();
-        if (accessToken != null) await prefs.setString('access_token', accessToken);
-        if (refreshToken != null) await prefs.setString('refresh_token', refreshToken);
+        if (accessToken != null) await prefs.setString('access_token', accessToken.toString());
+        if (refreshToken != null) await prefs.setString('refresh_token', refreshToken.toString());
         await prefs.setString('tenant_id', tenantId);
 
         final user = data['user'];

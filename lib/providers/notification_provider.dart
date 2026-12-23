@@ -18,8 +18,8 @@ class NotificationProvider with ChangeNotifier {
 
   Future<void> fetchNotifications({bool refresh = false}) async {
     if (refresh) {
+      if (_isLoading) return; // Don't clear list if a fetch is in-flight
       _currentPage = 1;
-      _notifications.clear();
       _hasMore = true;
       _error = null;
     }
@@ -33,6 +33,7 @@ class NotificationProvider with ChangeNotifier {
 
     if (result['success'] == true) {
       final List<NotificationModel> fetched = result['data'] ?? [];
+      if (refresh) _notifications.clear(); // Clear only after successful fetch
       if (fetched.isEmpty) {
         _hasMore = false;
       } else {

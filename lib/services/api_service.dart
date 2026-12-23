@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
 import '../constants/error_messages.dart';
@@ -158,6 +159,9 @@ class ApiError {
 class ApiService {
   late Dio _dio;
 
+  /// Prevents multiple 401 redirects from firing in parallel.
+  static bool _sessionExpiredRedirecting = false;
+
   ApiService() {
     _dio = Dio(BaseOptions(
       baseUrl: ApiConstants.baseUrl,
@@ -259,10 +263,14 @@ class ApiService {
               );
 
               if (response.statusCode == 200) {
-                final data = response.data['data'];
-                if (data != null && data['access_token'] != null) {
-                  final newAccessToken = data['access_token'];
-                  final newRefreshToken = data['refresh_token'];
+                final responseData = response.data;
+                if (responseData is! Map) {
+                  throw Exception('Invalid token refresh response format');
+                }
+                final data = responseData['data'];
+                if (data is Map && data['access_token'] != null) {
+                  final newAccessToken = data['access_token'].toString();
+                  final newRefreshToken = data['refresh_token']?.toString();
 
                   await prefs.setString('access_token', newAccessToken);
                   if (newRefreshToken != null) {
@@ -272,9 +280,7 @@ class ApiService {
                   // Pick up mid-session config changes — refresh returns
                   // active_modules / tenant_config / booking_policy at the
                   // data level for tenant-scoped users.
-                  if (data is Map) {
-                    await persistAppConfig(data);
-                  }
+                  await persistAppConfig(data);
 
                   final options = e.requestOptions;
                   options.headers['Authorization'] = 'Bearer $newAccessToken';
@@ -285,15 +291,34 @@ class ApiService {
               }
               throw Exception('Invalid token refresh response format');
             } catch (refreshError) {
+              _sessionExpiredRedirecting = true;
               await prefs.remove('access_token');
               await prefs.remove('refresh_token');
-              
+
+              scaffoldMessengerKey.currentState?.showSnackBar(
+                const SnackBar(
+                  content: Text('Your session has expired. Please log in again.'),
+                  duration: Duration(seconds: 3),
+                ),
+              );
               navigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (route) => false);
+              _sessionExpiredRedirecting = false;
               return handler.reject(refreshError is DioException ? refreshError : e);
             }
           } else {
-            await prefs.remove('access_token');
-            navigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (route) => false);
+            if (!_sessionExpiredRedirecting) {
+              _sessionExpiredRedirecting = true;
+              await prefs.remove('access_token');
+
+              scaffoldMessengerKey.currentState?.showSnackBar(
+                const SnackBar(
+                  content: Text('Your session has expired. Please log in again.'),
+                  duration: Duration(seconds: 3),
+                ),
+              );
+              navigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (route) => false);
+              _sessionExpiredRedirecting = false;
+            }
             return handler.reject(e);
           }
         }

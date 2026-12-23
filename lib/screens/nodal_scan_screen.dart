@@ -59,6 +59,20 @@ class _NodalScanScreenState extends State<NodalScanScreen> {
         );
       }
     });
+    if (!granted && status.isPermanentlyDenied && mounted) {
+      final openSettings = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Permission Required'),
+          content: const Text('Camera permission is permanently denied. Please enable it in Settings to scan QR codes.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Open Settings')),
+          ],
+        ),
+      );
+      if (openSettings == true) openAppSettings();
+    }
   }
 
   @override

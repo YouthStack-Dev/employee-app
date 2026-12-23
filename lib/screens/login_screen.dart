@@ -41,7 +41,23 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _requestPermissions() async {
-    await [Permission.location, Permission.phone].request();
+    final statuses = await [Permission.location, Permission.phone].request();
+    if (!mounted) return;
+    final deniedForever = statuses.values.any((s) => s.isPermanentlyDenied);
+    if (deniedForever) {
+      final openSettings = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Permissions Needed'),
+          content: const Text('Location and phone permissions are needed for ride tracking and driver calls. Please enable them in Settings.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not Now')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Open Settings')),
+          ],
+        ),
+      );
+      if (openSettings == true) openAppSettings();
+    }
   }
 
   @override

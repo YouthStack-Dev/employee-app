@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_polyline_points/flutter_polyline_points.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../constants/app_theme.dart';
+import '../constants/secure_config.dart';
 import '../models/booking_model.dart';
 import '../models/co_traveler.dart';
 import '../models/review_model.dart';
@@ -207,6 +208,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
             'drop_location': _booking!.dropLocation,
             'route_details': _booking!.routeDetails,
             'tenant_id': _tenantId,
+            'estimated_arrival_time': _booking!.estimatedArrivalTime,
+            'current_eta_calculation_status': _booking!.currentEtaCalculationStatus,
+            'current_eta_routing_source': _booking!.currentEtaRoutingSource,
           },
           tenantId: _tenantId,
         ),
@@ -251,8 +255,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     final b = _booking;
     if (b == null || b.pickupLatitude == null || b.dropLatitude == null) return;
 
+    final mapsKey = SecureConfig.mapsApiKey;
+    if (mapsKey.isEmpty) return;
     PolylinePoints polylinePoints = PolylinePoints(
-      apiKey: 'AIzaSyDKZXT8Yc26YuBRUHIsd7gbaxkzbwUH3r4',
+      apiKey: mapsKey,
     );
     try {
       PolylineResult result = await polylinePoints.getRouteBetweenCoordinates(
@@ -515,6 +521,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               onPressed: _handleTrack,
             ),
           ],
+          if (canTrack && b.estimatedArrivalTime != null && b.estimatedArrivalTime!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _buildEtaCard(b),
+          ],
           const SizedBox(height: 20),
           // Route Timeline
           FxRouteTimeline(
@@ -573,6 +583,60 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEtaCard(Booking b) {
+    final etaTime = b.estimatedArrivalTime;
+    final etaStatus = b.currentEtaCalculationStatus;
+    final etaSource = b.currentEtaRoutingSource;
+
+    String label;
+    Color labelColor;
+    Color bgColor;
+
+    if (etaStatus == 'FAILED') {
+      label = 'ETA may be delayed';
+      labelColor = const Color(0xFFE65100);
+      bgColor = const Color(0xFFFFF3E0);
+    } else if (etaSource == 'GEODESIC') {
+      label = 'Approximate ETA';
+      labelColor = const Color(0xFF1565C0);
+      bgColor = const Color(0xFFE3F2FD);
+    } else {
+      label = 'Estimated Arrival';
+      labelColor = const Color(0xFF2E7D32);
+      bgColor = const Color(0xFFE8F5E9);
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: FxRadii.card,
+        border: Border.all(color: labelColor.withOpacity(0.15)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            etaStatus == 'FAILED' ? Icons.info_outline_rounded : Icons.access_time_rounded,
+            color: labelColor,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: FxText.bodySm(color: labelColor)),
+                const SizedBox(height: 2),
+                Text(etaTime!, style: FxText.headlineSm(color: labelColor)),
+              ],
+            ),
+          ),
         ],
       ),
     );

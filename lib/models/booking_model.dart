@@ -22,6 +22,11 @@ class Booking {
   final String? escortOtp;
   final String? shiftTime;
   final List<CoTraveler>? coTravelers;
+  final int? vendorId;
+  final String? firebaseLocationPath;
+  final String? estimatedArrivalTime;
+  final String? currentEtaCalculationStatus;
+  final String? currentEtaRoutingSource;
 
   Booking({
     this.id,
@@ -45,9 +50,18 @@ class Booking {
     this.escortOtp,
     this.shiftTime,
     this.coTravelers,
+    this.vendorId,
+    this.firebaseLocationPath,
+    this.estimatedArrivalTime,
+    this.currentEtaCalculationStatus,
+    this.currentEtaRoutingSource,
   });
 
   factory Booking.fromJson(Map<String, dynamic> json) {
+    final routeDetails = json['route_details'] != null
+        ? Map<String, dynamic>.from(json['route_details'])
+        : (json['route'] is Map ? Map<String, dynamic>.from(json['route']) : null);
+
     return Booking(
       id: json['booking_id'] is int ? json['booking_id'] : int.tryParse(json['booking_id']?.toString() ?? ''),
       employeeId: json['employee_id'] is int ? json['employee_id'] : int.tryParse(json['employee_id']?.toString() ?? ''),
@@ -63,16 +77,40 @@ class Booking {
       pickupLongitude: double.tryParse(json['pickup_longitude']?.toString() ?? '0'),
       dropLatitude: double.tryParse(json['drop_latitude']?.toString() ?? '0'),
       dropLongitude: double.tryParse(json['drop_longitude']?.toString() ?? '0'),
-      routeDetails: json['route_details'] != null
-          ? Map<String, dynamic>.from(json['route_details'])
-          : (json['route'] is Map ? Map<String, dynamic>.from(json['route']) : null),
+      routeDetails: routeDetails,
       tenantId: json['tenant_id'] is int ? json['tenant_id'] : int.tryParse(json['tenant_id']?.toString() ?? ''),
       boardingOtp: json['boarding_otp']?.toString(),
       deboardingOtp: json['deboarding_otp']?.toString(),
       escortOtp: json['escort_otp']?.toString(),
       shiftTime: json['shift_time']?.toString(),
       coTravelers: _parseCoTravelers(json),
+      vendorId: _parseVendorId(routeDetails),
+      firebaseLocationPath: _parseFirebaseLocationPath(routeDetails),
+      estimatedArrivalTime: _parseEtaField(routeDetails, 'estimated_arrival_time'),
+      currentEtaCalculationStatus: _parseEtaField(routeDetails, 'current_eta_calculation_status'),
+      currentEtaRoutingSource: _parseEtaField(routeDetails, 'current_eta_routing_source'),
     );
+  }
+
+  static int? _parseVendorId(Map<String, dynamic>? routeDetails) {
+    if (routeDetails == null) return null;
+    final raw = routeDetails['vendor_id'];
+    if (raw is int) return raw;
+    return int.tryParse(raw?.toString() ?? '');
+  }
+
+  static String? _parseFirebaseLocationPath(Map<String, dynamic>? routeDetails) {
+    if (routeDetails == null) return null;
+    final raw = routeDetails['firebase_location_path'];
+    if (raw is String && raw.isNotEmpty) return raw;
+    return null;
+  }
+
+  static String? _parseEtaField(Map<String, dynamic>? routeDetails, String field) {
+    if (routeDetails == null) return null;
+    final raw = routeDetails[field];
+    if (raw is String && raw.isNotEmpty) return raw;
+    return null;
   }
 
   static List<CoTraveler>? _parseCoTravelers(Map<String, dynamic> json) {
@@ -107,6 +145,11 @@ class Booking {
     String? escortOtp,
     String? shiftTime,
     List<CoTraveler>? coTravelers,
+    int? vendorId,
+    String? firebaseLocationPath,
+    String? estimatedArrivalTime,
+    String? currentEtaCalculationStatus,
+    String? currentEtaRoutingSource,
   }) {
     return Booking(
       id: id ?? this.id,
@@ -130,6 +173,11 @@ class Booking {
       escortOtp: escortOtp ?? this.escortOtp,
       shiftTime: shiftTime ?? this.shiftTime,
       coTravelers: coTravelers ?? this.coTravelers,
+      vendorId: vendorId ?? this.vendorId,
+      firebaseLocationPath: firebaseLocationPath ?? this.firebaseLocationPath,
+      estimatedArrivalTime: estimatedArrivalTime ?? this.estimatedArrivalTime,
+      currentEtaCalculationStatus: currentEtaCalculationStatus ?? this.currentEtaCalculationStatus,
+      currentEtaRoutingSource: currentEtaRoutingSource ?? this.currentEtaRoutingSource,
     );
   }
 }

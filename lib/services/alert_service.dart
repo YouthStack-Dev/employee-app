@@ -19,7 +19,7 @@ class AlertService {
       }
 
       if (permission == LocationPermission.deniedForever) {
-        return {'success': false, 'error': 'Location permissions are permanently denied. Please enable them in your phone Settings to use SOS.'};
+        return {'success': false, 'error': 'Location permissions are permanently denied. Please enable them in your phone Settings to use SOS.', 'openSettings': true};
       }
 
       // 2. Get current position

@@ -33,17 +33,24 @@ class _SOSDetailsScreenState extends State<SOSDetailsScreen> {
     final result = await service.fetchAlertDetails(widget.alertId);
     if (!mounted) return;
     if (result['success']) {
-      final data = result['data']['data'];
+      final data = result['data']?['data'];
+      if (data == null) {
+        setState(() {
+          _error = 'Alert data not found';
+          _isLoading = false;
+        });
+        return;
+      }
       setState(() {
         _alertData = data;
         _isLoading = false;
         if (data['trigger_latitude'] != null && data['trigger_longitude'] != null) {
           final lat = data['trigger_latitude'] is String
-              ? double.parse(data['trigger_latitude'])
-              : data['trigger_latitude'];
+              ? (double.tryParse(data['trigger_latitude']) ?? 0)
+              : (data['trigger_latitude'] as num?)?.toDouble() ?? 0;
           final lng = data['trigger_longitude'] is String
-              ? double.parse(data['trigger_longitude'])
-              : data['trigger_longitude'];
+              ? (double.tryParse(data['trigger_longitude']) ?? 0)
+              : (data['trigger_longitude'] as num?)?.toDouble() ?? 0;
           _markers.add(Marker(
             markerId: const MarkerId('trigger_loc'),
             position: LatLng(lat, lng),

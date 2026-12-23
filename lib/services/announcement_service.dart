@@ -96,7 +96,7 @@ class AnnouncementService {
         return {'success': false, 'error': errorMsg};
       }
     } catch (e) {
-      return {'success': false, 'error': 'Failed to parse API response: $e'};
+      return {'success': false, 'error': 'Failed to load announcements. Please try again.'};
     }
   }
 }
