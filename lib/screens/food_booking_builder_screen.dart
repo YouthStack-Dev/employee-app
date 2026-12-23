@@ -5,6 +5,7 @@ import '../constants/app_theme.dart';
 import '../models/food_booking_model.dart';
 import '../models/food_menu_model.dart';
 import '../services/food_service.dart';
+import '../widgets/food_ui.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
 import 'food_bookings_screen.dart';
@@ -57,7 +58,8 @@ class _DateSelection {
 /// The API books one publication per request, so success/failure is tracked
 /// per publication — never per (date, meal) alone. [itemNames] records the
 /// ordered item names of that publication so the results view can tell two
-/// publications of the same meal apart.
+/// publications of the same meal apart. [booking] is the server's created
+/// booking (id, status, total, box code) when the submission succeeded.
 class _SubmitOutcome {
   const _SubmitOutcome({
     required this.date,
@@ -66,6 +68,7 @@ class _SubmitOutcome {
     required this.ok,
     this.error,
     this.itemNames = '',
+    this.booking,
   });
 
   final DateTime date;
@@ -74,10 +77,18 @@ class _SubmitOutcome {
   final bool ok;
   final String? error;
   final String itemNames;
+  final FoodBooking? booking;
 }
 
 class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   static const List<String> _mealOrder = ['BREAKFAST', 'LUNCH', 'DINNER'];
+
+  /// Web "blue-600 → blue-700" button gradient (Fleet food theme).
+  static const LinearGradient _blueGradient = LinearGradient(
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+    colors: [FoodColors.blue600, FoodColors.blue700],
+  );
 
   static String _dateKey(DateTime date) =>
       DateFormat('yyyy-MM-dd').format(date);
@@ -589,23 +600,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     return count;
   }
 
-  bool _isSelected(MenuPublication publication) =>
-      _sel.selectedMeals.contains((publication.mealType ?? '').toUpperCase());
-
-  void _toggleMeal(MenuPublication publication) {
-    final meal = (publication.mealType ?? '').toUpperCase();
-    // A meal whose publications are all already booked cannot be
-    // (re)selected for this date; a partially booked meal still can.
-    if (_isMealFullyBooked(_activeKey, meal, _sel)) return;
-    final sel = _sel;
-    setState(() {
-      if (!sel.selectedMeals.remove(meal)) {
-        sel.selectedMeals.add(meal);
-        sel.quantities.putIfAbsent(meal, () => <String, int>{});
-      }
-    });
-  }
-
   void _increment(MenuPublication publication, PublicationItem item) {
     if (!_isAvailable(item)) return;
     final meal = (publication.mealType ?? '').toUpperCase();
@@ -657,27 +651,46 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     _showReview();
   }
 
-  /// Compact cart chips: one date chip and one meal-quantity chip per
-  /// selected (date, meal) combination that has at least one item.
-  List<String> get _cartChips {
-    final chips = <String>[];
-    for (final date in _dates) {
+  /// Web-style cart breakdown chips: one per selected (date, meal)
+  /// combination that has at least one item, labelled "date · meal · qty".
+  List<Widget> get _cartChips {
+    final chips = <Widget>[];
+    for (final entry in _validCombos) {
+      final date = entry.key;
+      final meal = entry.value;
       final sel = _byDate[_dateKey(date)];
       if (sel == null) continue;
-      var dateHasQty = false;
-      final mealChips = <String>[];
-      for (final meal in _mealOrder) {
-        if (!sel.selectedMeals.contains(meal)) continue;
-        final ordered = _orderedItemQuantities(sel, meal);
-        if (ordered.isEmpty) continue;
-        final qty = ordered.values.fold<int>(0, (a, b) => a + b);
-        dateHasQty = true;
-        mealChips.add('${_titleCase(meal)} · $qty');
-      }
-      if (dateHasQty) {
-        chips.add(_dateKey(date));
-        chips.addAll(mealChips);
-      }
+      final qty = _orderedItemQuantities(sel, meal)
+          .values
+          .fold<int>(0, (a, b) => a + b);
+      chips.add(
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: FoodColors.blue50,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: FoodColors.blue100),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.calendar_today_rounded,
+                  size: 10, color: FoodColors.blue600),
+              const SizedBox(width: 4),
+              Text(_dateKey(date),
+                  style: FxText.labelSm(color: FoodColors.blue800)),
+              const SizedBox(width: 6),
+              const Icon(Icons.soup_kitchen_rounded,
+                  size: 10, color: FoodColors.indigo600),
+              const SizedBox(width: 4),
+              Text(_titleCase(meal),
+                  style: FxText.labelSm(color: FoodColors.blue800)),
+              const SizedBox(width: 4),
+              Text('· $qty', style: FxText.labelSm(color: FoodColors.blue600)),
+            ],
+          ),
+        ),
+      );
     }
     return chips;
   }
@@ -738,8 +751,18 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         builder: (pageContext) => StatefulBuilder(
           builder: (pageContext, setPageState) {
             final results = outcomes;
+            Future<void> submit() async {
+              setPageState(() => submitting = true);
+              final submitted = await _submitBookings();
+              if (!pageContext.mounted) return;
+              setPageState(() {
+                outcomes = submitted;
+                submitting = false;
+              });
+            }
+
             return Scaffold(
-              backgroundColor: FxColors.surfaceContainerLowest,
+              backgroundColor: Colors.white,
               body: SafeArea(
                 child: Column(
                   children: [
@@ -751,19 +774,15 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                               setPageState,
                               scopedKeys: scopedKeys,
                               submitting: submitting,
-                              onConfirm: () async {
-                                setPageState(() => submitting = true);
-                                final submitted = await _submitBookings();
-                                if (!pageContext.mounted) return;
-                                setPageState(() {
-                                  outcomes = submitted;
-                                  submitting = false;
-                                });
-                              },
+                              onConfirm: submit,
                             )
-                          : results.every((o) => o.ok)
-                              ? _bookingSuccessView(pageContext, results)
-                              : _bookingResultsView(pageContext, results),
+                          : _bookingResultsView(
+                              pageContext,
+                              results,
+                              submitting: submitting,
+                              onRetryFailed:
+                                  results.any((o) => !o.ok) ? submit : null,
+                            ),
                     ),
                   ],
                 ),
@@ -775,31 +794,35 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     );
   }
 
-  /// Top action row of the dedicated Review Order page.
+  /// Top action row of the dedicated Review Order page — web parity:
+  /// a "Back to menu" action and the "Review your order" heading.
   Widget _reviewTopBar(BuildContext pageContext) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 16, 4),
+      padding: const EdgeInsets.fromLTRB(12, 10, 16, 4),
       child: Row(
         children: [
-          IconButton(
-            key: const Key('review_back'),
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => Navigator.pop(pageContext),
-          ),
-          TextButton(
+          TextButton.icon(
             key: const Key('review_back_to_menu'),
             onPressed: () => Navigator.pop(pageContext),
-            child: const Text('Back to menu'),
+            icon: const Icon(Icons.arrow_back_rounded,
+                size: 16, color: FoodColors.slate700),
+            label: const Text('Back to menu'),
+            style: TextButton.styleFrom(
+              foregroundColor: FoodColors.slate700,
+              textStyle: FxText.titleSm(color: FoodColors.slate700),
+            ),
           ),
-          const SizedBox(width: 8),
+          const Spacer(),
           Expanded(
             child: Text(
               'Review your order',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: FxText.headlineSm(),
+              textAlign: TextAlign.center,
+              style: FxText.headlineSm(color: FoodColors.slate900),
             ),
           ),
+          const Spacer(),
         ],
       ),
     );
@@ -867,9 +890,12 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           ),
         ),
         Container(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: FxColors.outlineVariant)),
+          margin: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: FoodColors.blue50.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: FoodColors.blue200),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -881,32 +907,36 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                       '$_selectedDateMealCombinations '
                       '${_selectedDateMealCombinations == 1 ? 'meal' : 'meals'} · '
                       '$_totalQty ${_totalQty == 1 ? 'item' : 'items'}',
-                      style: FxText.titleSm(),
+                      style: FxText.titleSm(color: FoodColors.slate900),
                     ),
                   ),
                   Text(
                     '₹${_money(_grandTotal)}',
                     key: const Key('review_total'),
-                    style: FxText.title(),
+                    style: FxText.title(color: FoodColors.slate900),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
               Text(
                 'Estimated total ₹${_money(_grandTotal)}',
-                style: FxText.bodySm(color: FxColors.onSurfaceVariant),
+                style: FxText.bodySm(color: FoodColors.slate500),
               ),
               const SizedBox(height: 4),
               Text(
                 'No booking has been placed yet — prices are for display only.',
                 textAlign: TextAlign.center,
-                style: FxText.bodySm(color: FxColors.onSurfaceVariant),
+                style: FxText.bodySm(color: FoodColors.slate500),
               ),
               const SizedBox(height: 12),
               FxPrimaryButton(
                 key: const Key('review_confirm'),
                 label: n == 1 ? 'Confirm 1 Booking' : 'Confirm $n Bookings',
                 loading: submitting,
+                gradient: _blueGradient,
+                boxShadow: const [],
+                height: 52,
+                radius: 14,
                 onPressed: submitting || n == 0 ? null : onConfirm,
               ),
               const SizedBox(height: 10),
@@ -914,7 +944,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 'Each meal is booked separately. Your company is billed '
                 '(no payment needed).',
                 textAlign: TextAlign.center,
-                style: FxText.bodySm(),
+                style: FxText.bodySm(color: FoodColors.slate500),
               ),
             ],
           ),
@@ -947,6 +977,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     return FxCard(
       key: Key('review_card_${dateKey}_$meal'),
       padding: const EdgeInsets.all(16),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: FoodColors.slate100),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -957,139 +989,118 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 key: scopedKeys
                     ? Key('review_date_$dateKey')
                     : const Key('review_date'),
+                background: FoodColors.blue50,
+                color: FoodColors.blue700,
+                icon: Icons.calendar_today_rounded,
               ),
               const SizedBox(width: 8),
-              _reviewPill(mealLabel),
+              _reviewPill(
+                mealLabel,
+                background: FoodColors.indigo50,
+                color: FoodColors.indigo700,
+                icon: Icons.soup_kitchen_rounded,
+              ),
               const Spacer(),
               IconButton(
                 key: Key('review_remove_${dateKey}_$meal'),
-                icon: const Icon(Icons.delete_outline_rounded),
+                tooltip: 'Remove this meal',
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 20,
+                  color: FoodColors.slate400,
+                ),
                 onPressed: () => _removeReviewCombo(date, meal, setPageState),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           for (final item in items)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
-                  if ((item.dietaryType ?? '').toUpperCase() == 'VEG') ...[
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: const Color(0xFF16A34A),
-                          width: 1.5,
-                        ),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.circle,
-                          size: 6,
-                          color: Color(0xFF16A34A),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
+                  FoodDietaryMark(
+                    isVeg: (item.dietaryType ?? '').toUpperCase() == 'VEG',
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '${item.itemName ?? 'Item'} × ${qty(item)}',
-                      style: FxText.body(),
+                      style: FxText.body(color: FoodColors.slate800),
                     ),
                   ),
                   Text(
                     '₹${_money(qty(item) * _priceOf(item))}',
-                    style: FxText.bodySm(),
+                    style: FxText.titleSm(color: FoodColors.slate900),
                   ),
                 ],
               ),
             ),
-          const Divider(height: 1),
+          const Divider(height: 1, color: FoodColors.slate100),
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              '₹${_money(_comboSubtotal(sel, meal))}',
-              key: scopedKeys
-                  ? Key('review_meal_total_${dateKey}_$meal')
-                  : Key('review_meal_total_$meal'),
-              style: FxText.titleSm(),
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Text('Subtotal ', style: FxText.bodySm(color: FoodColors.slate500)),
+              Text(
+                '₹${_money(_comboSubtotal(sel, meal))}',
+                key: scopedKeys
+                    ? Key('review_meal_total_${dateKey}_$meal')
+                    : Key('review_meal_total_$meal'),
+                style: FxText.titleSm(color: FoodColors.slate900),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _reviewPill(String text, {Key? key}) {
+  Widget _reviewPill(
+    String text, {
+    Key? key,
+    Color background = FoodColors.slate100,
+    Color color = FoodColors.slate700,
+    IconData? icon,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: FxColors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: FxColors.outlineVariant),
+        color: background,
+        borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(text, key: key, style: FxText.labelSm()),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 11, color: color),
+            const SizedBox(width: 4),
+          ],
+          Text(text, key: key, style: FxText.labelSm(color: color)),
+        ],
+      ),
     );
   }
 
-  /// Shown when every attempted booking succeeded: how many were created
-  /// and a Done action that closes the sheet.
-  Widget _bookingSuccessView(
-    BuildContext sheetContext,
-    List<_SubmitOutcome> results,
-  ) {
-    final count = results.length;
-    return Column(
-      key: const Key('booking_results'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        const SizedBox(height: 8),
-        const Icon(
-          Icons.check_circle_rounded,
-          color: FxColors.success,
-          size: 52,
-        ),
-        const SizedBox(height: 14),
-        Text(
-          count == 1 ? '1 booking created' : '$count bookings created',
-          textAlign: TextAlign.center,
-          style: FxText.headlineSm(),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Your meals are booked.',
-          textAlign: TextAlign.center,
-          style: FxText.bodySm(),
-        ),
-        const SizedBox(height: 20),
-        SizedBox(
-          width: double.infinity,
-          child: FxPrimaryButton(
-            key: const Key('booking_done'),
-            label: 'Done',
-            onPressed: () => Navigator.pop(sheetContext),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Shown when at least one booking failed: every attempt with its
-  /// outcome, a summary, and Close. Failed meals keep their selections so
-  /// they can be reviewed and retried; successful ones are already cleared.
+  /// Web-parity results page for the batch booking: summary banner (blue →
+  /// indigo for a full success, amber for a partial one), one result card per
+  /// submitted publication (booking id / status / total, items, box code) and
+  /// the "Retry failed" / "Book more meals" actions.
+  ///
+  /// Failed meals keep their selections so they can be reviewed and retried;
+  /// successful ones are already cleared — a retry re-submits exactly what
+  /// failed.
   Widget _bookingResultsView(
     BuildContext sheetContext,
-    List<_SubmitOutcome> results,
-  ) {
+    List<_SubmitOutcome> results, {
+    required bool submitting,
+    Future<void> Function()? onRetryFailed,
+  }) {
     final okCount = results.where((o) => o.ok).length;
+    final failedCount = results.length - okCount;
+    final allOk = failedCount == 0;
     // How many publications were submitted per (date, meal): when a meal was
-    // split across publications, each row must identify its own publication
+    // split across publications, each card must identify its own publication
     // (by its item names) instead of repeating the bare meal label.
     int groupCount(_SubmitOutcome outcome) => results
         .where(
@@ -1098,65 +1109,285 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               o.meal == outcome.meal,
         )
         .length;
+    String plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
+
     return Column(
       key: const Key('booking_results'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Booking results', style: FxText.headlineSm()),
-        const SizedBox(height: 12),
-        for (final outcome in results)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              key: Key(
-                () {
-                  final base = outcome.ok
-                      ? 'booking_ok_${_dateKey(outcome.date)}_${outcome.meal}'
-                      : 'booking_err_${_dateKey(outcome.date)}_${outcome.meal}';
-                  return groupCount(outcome) > 1
-                      ? '${base}_${outcome.publicationId}'
-                      : base;
-                }(),
-              ),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  outcome.ok
-                      ? Icons.check_circle_rounded
-                      : Icons.error_outline_rounded,
-                  size: 18,
-                  color: outcome.ok ? FxColors.success : FxColors.error,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${_labelFor(outcome.date)} · ${_titleCase(outcome.meal)}'
-                    '${groupCount(outcome) > 1 && outcome.itemNames.isNotEmpty ? ' · ${outcome.itemNames}' : ''}'
-                    '${outcome.ok ? ' — Booked' : ' — ${outcome.error}'}',
-                    style: FxText.bodySm(),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: allOk
+                        ? const [FoodColors.blue50, FoodColors.indigo50]
+                        : const [FoodColors.amber50, Color(0xFFFFF7ED)],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: allOk ? FoodColors.blue200 : FoodColors.amber200,
                   ),
                 ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color:
+                            allOk ? FoodColors.blue600 : FoodColors.amber500,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        allOk
+                            ? Icons.check_circle_rounded
+                            : Icons.warning_amber_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            allOk
+                                ? '${plural(okCount, 'meal')} booked '
+                                    'successfully!'
+                                : '$okCount of ${results.length} booked',
+                            style:
+                                FxText.headlineSm(color: FoodColors.slate900),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            allOk
+                                ? 'All selected meals are confirmed. Your '
+                                    'company is billed.'
+                                : '${plural(failedCount, 'meal')} couldn\'t '
+                                    'be booked — see below.',
+                            style: FxText.bodySm(color: FoodColors.slate600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final outcome in results) ...[
+                _resultCard(outcome, groupCount(outcome)),
+                const SizedBox(height: 8),
               ],
-            ),
+            ],
           ),
-        const SizedBox(height: 4),
-        Text(
-          '$okCount of ${results.length} bookings created. The rest were '
-          'not booked — their selections are still selected so you can '
-          'try again.',
-          style: FxText.bodySm(),
         ),
-        const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          child: FxSecondaryButton(
-            label: 'Close',
-            onPressed: () => Navigator.pop(sheetContext),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          child: Row(
+            children: [
+              if (failedCount > 0) ...[
+                Expanded(
+                  child: FoodOutlineButton(
+                    label: 'Retry failed',
+                    borderColor: FoodColors.amber500,
+                    foreground: FoodColors.amber700,
+                    onPressed: submitting || onRetryFailed == null
+                        ? null
+                        : () => onRetryFailed(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: FoodOutlineButton(
+                  key: const Key('booking_done'),
+                  label: 'Book more meals',
+                  borderColor: FoodColors.blue600,
+                  foreground: FoodColors.blue700,
+                  onPressed: () => Navigator.pop(sheetContext),
+                ),
+              ),
+            ],
           ),
         ),
       ],
     );
+  }
+
+  /// One result card of the batch booking (web `FoodBookingConfirm` row).
+  Widget _resultCard(_SubmitOutcome outcome, int groupCount) {
+    final booking = outcome.booking;
+    final mealLabel = _titleCase(outcome.meal);
+    final items = booking?.items ?? const <FoodBookingItem>[];
+    final boxCode = (booking?.boxCode ?? '').trim();
+    final bookingId = (booking?.id ?? '').trim();
+    return Container(
+      key: Key(
+        () {
+          final base = outcome.ok
+              ? 'booking_ok_${_dateKey(outcome.date)}_${outcome.meal}'
+              : 'booking_err_${_dateKey(outcome.date)}_${outcome.meal}';
+          return groupCount > 1 ? '${base}_${outcome.publicationId}' : base;
+        }(),
+      ),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: outcome.ok
+            ? Colors.white
+            : FoodColors.rose50.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: outcome.ok ? FoodColors.blue100 : FoodColors.rose200,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                outcome.ok
+                    ? Icons.check_circle_rounded
+                    : Icons.cancel_rounded,
+                size: 16,
+                color: outcome.ok ? FoodColors.blue600 : FoodColors.rose600,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${_labelFor(outcome.date)} · $mealLabel'
+                      '${groupCount > 1 && outcome.itemNames.isNotEmpty ? ' · ${outcome.itemNames}' : ''}',
+                      style: FxText.titleSm(color: FoodColors.slate900),
+                    ),
+                    const SizedBox(height: 2),
+                    if (outcome.ok)
+                      Text(
+                        bookingId.isEmpty
+                            ? 'Booked'
+                            : 'Booking ${_shortId(bookingId)} · '
+                                '${_titleCase(booking!.status)} · '
+                                '₹${booking.totalAmount ?? '0'}',
+                        style: FxText.bodySm(color: FoodColors.slate500),
+                      )
+                    else
+                      Text(
+                        outcome.error ?? '',
+                        style: FxText.bodySm(color: FoodColors.rose700),
+                      ),
+                  ],
+                ),
+              ),
+              if (outcome.ok && items.isNotEmpty)
+                Text(
+                  '${items.length} ${items.length == 1 ? 'item' : 'items'}',
+                  style: FxText.bodySm(color: FoodColors.slate500),
+                ),
+            ],
+          ),
+          if (outcome.ok && items.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.only(top: 8),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: FoodColors.slate100)),
+              ),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  for (final item in items)
+                    Text(
+                      '${item.itemName ?? 'Item'} × ${item.quantity ?? 1}',
+                      style: FxText.bodySm(color: FoodColors.slate500),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          if (outcome.ok && boxCode.isNotEmpty) _boxCodeCard(boxCode),
+        ],
+      ),
+    );
+  }
+
+  /// Prominent "Your box code" card (delivery-desk pickup identifier).
+  Widget _boxCodeCard(String boxCode) {
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [FoodColors.indigo50, FoodColors.blue50],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: FoodColors.indigo300, width: 2),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: FoodColors.indigo600,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.inventory_2_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  children: [
+                    Text(
+                      'Your box code:',
+                      style: FxText.titleSm(color: FoodColors.indigo900),
+                    ),
+                    Text(
+                      boxCode,
+                      key: const Key('booking_box_code'),
+                      style: FxText.headlineMd(color: FoodColors.indigo900)
+                          .copyWith(letterSpacing: 3),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Find your meal box by this code at the delivery desk',
+                  style: FxText.bodySm(color: FoodColors.indigo800),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Short form of a booking id for the results cards.
+  String _shortId(String? id) {
+    final value = (id ?? '').trim();
+    if (value.isEmpty) return '';
+    return value.length <= 8 ? value : value.substring(0, 8);
   }
 
   /// Submits one booking **per publication** — the API books exactly one
@@ -1205,6 +1436,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           itemQuantities: itemQuantities,
         );
         final ok = result['success'] == true;
+        final data = result['data'];
         outcomes.add(_SubmitOutcome(
           date: date,
           meal: meal,
@@ -1215,6 +1447,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               : result['error']?.toString() ??
                   'Unable to create your booking. Please try again.',
           itemNames: itemNames.join(', '),
+          booking: data is FoodBooking ? data : null,
         ));
         if (ok && mounted) {
           setState(() {
@@ -1252,174 +1485,184 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     final activeError = active?.error;
     final activeMenus = active?.menus ?? const <MenuPublication>[];
     return Scaffold(
-      backgroundColor: FxColors.background,
+      backgroundColor: Colors.white,
       body: SafeArea(
-        child: RefreshIndicator(
-          color: FxColors.primary,
-          onRefresh: () => _load(_activeDate, force: true),
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverToBoxAdapter(child: _tabs()),
-              SliverToBoxAdapter(child: _chooseDateSection()),
-              if (loading)
-                const SliverPadding(
-                  padding: EdgeInsets.fromLTRB(20, 8, 20, 24),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate.fixed([
-                      SkeletonAnnouncementRow(),
-                      SizedBox(height: 8),
-                      SkeletonAnnouncementRow(),
-                      SizedBox(height: 8),
-                      SkeletonAnnouncementRow(),
-                    ]),
-                  ),
-                )
-              else if (activeError != null)
-                SliverFillRemaining(
-                  hasScrollBody: true,
-                  child: _centeredScrollable(
-                    _errorView(
-                      activeError,
-                      () => _load(_activeDate, force: true),
-                    ),
-                  ),
-                )
-              else if (activeMenus.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: true,
-                  child: _centeredScrollable(_emptyState()),
-                )
-              else ...[
-                SliverToBoxAdapter(child: _mealSectionHeader()),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-                    child: Column(
-                      children: [
-                        for (final mealType in _mealOrder) ...[
-                          _mealSection(mealType),
-                          const SizedBox(height: 12),
-                        ],
-                      ],
-                    ),
-                  ),
+        child: Column(
+          children: [
+            // Web `FoodBookingSection` shell: gradient header + pill tabs.
+            FoodGradientHeader(
+              title: 'Food / Meal Booking',
+              subtitle: 'Order your daily meal from the office menu',
+              onBack: Navigator.canPop(context)
+                  ? () => Navigator.maybePop(context)
+                  : null,
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                color: FoodColors.blue600,
+                onRefresh: () => _load(_activeDate, force: true),
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(child: _tabs()),
+                    SliverToBoxAdapter(child: _chooseDateSection()),
+                    if (loading)
+                      const SliverPadding(
+                        padding: EdgeInsets.fromLTRB(20, 8, 20, 24),
+                        sliver: SliverList(
+                          delegate: SliverChildListDelegate.fixed([
+                            SkeletonAnnouncementRow(),
+                            SizedBox(height: 8),
+                            SkeletonAnnouncementRow(),
+                            SizedBox(height: 8),
+                            SkeletonAnnouncementRow(),
+                          ]),
+                        ),
+                      )
+                    else if (activeError != null)
+                      SliverFillRemaining(
+                        hasScrollBody: true,
+                        child: _centeredScrollable(
+                          _errorView(
+                            activeError,
+                            () => _load(_activeDate, force: true),
+                          ),
+                        ),
+                      )
+                    else if (activeMenus.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: true,
+                        child: _centeredScrollable(_emptyState()),
+                      )
+                    else
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+                          child: Column(
+                            children: [
+                              for (final mealType in _mealOrder) ...[
+                                _mealSection(mealType),
+                                const SizedBox(height: 20),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              ],
-            ],
-          ),
+              ),
+            ),
+          ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          decoration: BoxDecoration(
-            color: FxColors.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: FxShadows.bottomNav,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Icon(
+      bottomNavigationBar: _cartBar(),
+    );
+  }
+
+  /// Sticky order summary (web `FoodCartBar`): basket tile, meal/item
+  /// counts, estimated total, clear action, Review Order and the
+  /// date · meal breakdown chips.
+  Widget _cartBar() {
+    final chips = _cartChips;
+    return SafeArea(
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: FoodColors.blue200),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x140F172A),
+              blurRadius: 16,
+              offset: Offset(0, -2),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: FoodColors.blue100,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
                     Icons.shopping_basket_rounded,
-                    color: FxColors.primary,
-                    size: 22,
+                    color: FoodColors.blue700,
+                    size: 18,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '$_selectedDateMealCombinations '
-                          '${_selectedDateMealCombinations == 1 ? 'meal' : 'meals'} · '
-                          '$_totalQty ${_totalQty == 1 ? 'item' : 'items'}',
-                          key: const Key('summary_combinations'),
-                          style: FxText.titleSm(),
-                        ),
-                        Text(
-                          'Estimated total ₹${_money(_grandTotal)}',
-                          key: const Key('summary_total'),
-                          style: FxText.bodySm(),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    key: const Key('clear_cart'),
-                    tooltip: 'Clear selection',
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: _totalQty == 0 ? null : _confirmClearCart,
-                  ),
-                ],
-              ),
-              if (_cartChips.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 28,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (final chip in _cartChips) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: FxColors.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: FxColors.outlineVariant,
-                            ),
-                          ),
-                          child: Text(chip, style: FxText.labelSm()),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
+                      Text(
+                        '$_selectedDateMealCombinations '
+                        '${_selectedDateMealCombinations == 1 ? 'meal' : 'meals'} · '
+                        '$_totalQty ${_totalQty == 1 ? 'item' : 'items'}',
+                        key: const Key('summary_combinations'),
+                        style: FxText.titleSm(color: FoodColors.slate900),
+                      ),
+                      Text(
+                        'Estimated total ₹${_money(_grandTotal)}',
+                        key: const Key('summary_total'),
+                        style: FxText.bodySm(color: FoodColors.slate500),
+                      ),
                     ],
                   ),
                 ),
+                IconButton(
+                  key: const Key('clear_cart'),
+                  tooltip: 'Clear selection',
+                  icon: const Icon(Icons.close_rounded,
+                      size: 18, color: FoodColors.slate400),
+                  onPressed: _totalQty == 0 ? null : _confirmClearCart,
+                ),
+                FxPrimaryButton(
+                  key: const Key('review_order'),
+                  label: 'Review Order',
+                  trailingIcon: Icons.arrow_forward_rounded,
+                  height: 44,
+                  radius: 12,
+                  gradient: _blueGradient,
+                  boxShadow: const [],
+                  onPressed: _totalQty == 0 ? null : _onReviewTap,
+                ),
               ],
-              const SizedBox(height: 10),
-              FxPrimaryButton(
-                key: const Key('review_order'),
-                label: 'Review Order',
-                trailingIcon: Icons.arrow_forward_rounded,
-                onPressed: _totalQty == 0 ? null : _onReviewTap,
+            ),
+            if (chips.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Divider(height: 1, color: FoodColors.blue100),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: chips,
               ),
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 
-  /// Order Food / My Bookings capsule tabs at the top of the screen.
-  /// Order Food is selected on this screen; My Bookings opens the history.
+  /// Order Food / My Bookings pill tabs (the web shell's tabs). Order Food
+  /// is selected on this screen; My Bookings opens the history.
   Widget _tabs() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
       child: Row(
         children: [
-          if (Navigator.canPop(context)) ...[
-            IconButton(
-              key: const Key('food_builder_back'),
-              tooltip: 'Back',
-              icon: const Icon(Icons.arrow_back_rounded,
-                  color: FxColors.primary),
-              onPressed: () => Navigator.maybePop(context),
-            ),
-            const SizedBox(width: 4),
-          ],
           Expanded(
-            child: _tab(
+            child: FoodShellTab(
               label: 'Order Food',
               icon: Icons.restaurant_rounded,
               selected: true,
@@ -1428,7 +1671,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: _tab(
+            child: FoodShellTab(
               label: 'My Bookings',
               icon: Icons.receipt_long_rounded,
               selected: false,
@@ -1449,47 +1692,12 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     );
   }
 
-  Widget _tab({
-    required String label,
-    required IconData icon,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(22),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? FxColors.primary : FxColors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 18,
-              color: selected ? FxColors.onPrimary : FxColors.onSurface,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: FxText.titleSm(
-                color: selected ? FxColors.onPrimary : FxColors.onSurface,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// Weekly date selector: calendar + "Choose a date" + week navigation,
   /// followed by horizontally scrollable date cards for the displayed week.
   Widget _chooseDateSection() {
+    final checking = _byDate.values.any((s) => s.isLoading);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1499,25 +1707,47 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 key: const Key('choose_date_calendar'),
                 icon: const Icon(
                   Icons.calendar_today_rounded,
-                  color: FxColors.primary,
+                  size: 18,
+                  color: FoodColors.blue600,
                 ),
                 onPressed: () =>
                     setState(() => _weekStart = _mondayOf(_today0)),
               ),
-              Expanded(child: Text('Choose a date', style: FxText.title())),
+              Text('Choose a date',
+                  style: FxText.title(color: FoodColors.slate900)),
+              if (checking) ...[
+                const SizedBox(width: 8),
+                Text('checking…',
+                    style: FxText.bodySm(color: FoodColors.slate400)),
+              ],
+              const Spacer(),
               IconButton(
                 key: const Key('choose_date_prev'),
-                icon: const Icon(Icons.chevron_left_rounded),
+                icon: const Icon(Icons.chevron_left_rounded,
+                    size: 18, color: FoodColors.slate600),
+                style: IconButton.styleFrom(
+                  side: const BorderSide(color: FoodColors.slate200),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
                 onPressed: _canPrevWeek ? () => _shiftWeek(-1) : null,
               ),
               Text(
                 _weekRangeLabel,
                 key: const Key('choose_date_range'),
-                style: FxText.titleSm(),
+                style: FxText.titleSm(color: FoodColors.slate600),
               ),
               IconButton(
                 key: const Key('choose_date_next'),
-                icon: const Icon(Icons.chevron_right_rounded),
+                icon: const Icon(Icons.chevron_right_rounded,
+                    size: 18, color: FoodColors.slate600),
+                style: IconButton.styleFrom(
+                  side: const BorderSide(color: FoodColors.slate200),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
                 onPressed: _canNextWeek ? () => _shiftWeek(1) : null,
               ),
             ],
@@ -1527,12 +1757,12 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 _bookingsError!,
-                style: FxText.body(color: FxColors.error),
+                style: FxText.body(color: FoodColors.rose600),
               ),
             ),
           const SizedBox(height: 8),
           SizedBox(
-            height: 90,
+            height: 88,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
@@ -1545,97 +1775,121 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     );
   }
 
-  /// "Select meals" label above the Breakfast / Lunch / Dinner cards.
-  Widget _mealSectionHeader() {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: FxMetaLabel('Select meals'),
-      ),
-    );
-  }
-
   Widget _dateCard(DateTime date) {
     final key = _dateKey(date);
     final selected = _isDateSelected(date);
     final active = key == _activeKey;
     final removable = selected && _dates.length > 1;
     final hasMenus = (_byDate[key]?.menus.isNotEmpty ?? false);
-    final selColor = FxColors.onPrimary;
-    final unselMute = FxColors.onSurfaceVariant;
+    // The amber corner dot marks a date with items in the order (web parity).
+    final inCart = _validCombos.any((entry) => _dateKey(entry.key) == key);
+    final foreground = selected
+        ? Colors.white
+        : hasMenus
+            ? FoodColors.slate800
+            : FoodColors.slate400;
+    final muted = selected
+        ? Colors.white.withValues(alpha: 0.9)
+        : hasMenus
+            ? FoodColors.slate500
+            : FoodColors.slate400;
     return Container(
       key: Key('date_chip_$key'),
       width: 64,
-      height: 90,
+      height: 88,
       margin: const EdgeInsets.only(right: 8),
       decoration: BoxDecoration(
-        color: selected ? FxColors.primary : FxColors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: selected
-            ? (active
-                ? Border.all(color: FxColors.onPrimary, width: 2)
-                : null)
-            : Border.all(color: FxColors.outlineVariant),
+        color: selected
+            ? FoodColors.blue600
+            : hasMenus
+                ? Colors.white
+                : FoodColors.slate50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: selected
+              ? FoodColors.blue600
+              : hasMenus
+                  ? FoodColors.blue200
+                  : FoodColors.slate200,
+        ),
+        boxShadow: selected
+            ? const [
+                BoxShadow(
+                  color: Color(0x332563EB),
+                  blurRadius: 10,
+                  offset: Offset(0, 2),
+                ),
+              ]
+            : null,
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         onTap: () => _onDateCardTap(date),
         child: Stack(
           children: [
             Padding(
               padding: active
                   ? const EdgeInsets.fromLTRB(6, 8, 6, 6)
-                  : const EdgeInsets.fromLTRB(8, 10, 8, 8),
+                  : const EdgeInsets.fromLTRB(8, 8, 8, 8),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Text(
                     DateFormat('EEE').format(date).toUpperCase(),
-                    style: FxText.bodySm(
-                      color: selected ? selColor : unselMute,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${date.day}',
-                    style: FxText.headlineSm(
-                      color: selected ? selColor : FxColors.onSurface,
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.5,
+                      color: muted,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    DateFormat('MMM').format(date),
-                    style: FxText.bodySm(
-                      color: selected ? selColor : unselMute,
+                    '${date.day}',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      height: 1.1,
+                      color: foreground,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  if (hasMenus)
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: selected
-                            ? FxColors.onPrimary
-                            : FxColors.primary,
-                      ),
+                  const SizedBox(height: 1),
+                  Text(
+                    DateFormat('MMM').format(date),
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                      color: muted,
                     ),
+                  ),
+                  const SizedBox(height: 5),
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected
+                          ? Colors.white
+                          : hasMenus
+                              ? FoodColors.blue500
+                              : FoodColors.slate300,
+                    ),
+                  ),
                 ],
               ),
             ),
-            if (selected)
+            if (inCart)
               Positioned(
-                top: 6,
-                right: 6,
+                top: 4,
+                right: 4,
                 child: Container(
                   width: 8,
                   height: 8,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Color(0xFFF59E0B),
+                    color: FoodColors.amber400,
+                    border: Border.all(color: Colors.white, width: 1),
                   ),
                 ),
               ),
@@ -1652,9 +1906,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                     child: Icon(
                       Icons.close_rounded,
                       size: 12,
-                      color: selected
-                          ? FxColors.onPrimary
-                          : FxColors.outline,
+                      color: selected ? Colors.white : FoodColors.slate400,
                     ),
                   ),
                 ),
@@ -1665,7 +1917,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     );
   }
 
-  /// One fixed Breakfast → Lunch → Dinner section for the active date.
+  /// One fixed Breakfast → Lunch → Dinner section for the active date —
+  /// the web menu step: an indigo icon tile + meal label + item count
+  /// header, then one bordered card per published item.
   ///
   /// All three sections are always present so the reading order never
   /// changes; a meal that has no publication (or no items) renders its
@@ -1675,177 +1929,88 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     // Every publication of this meal, in the same order the cart, the
     // review page and submission resolve — one section per meal slot.
     final publications = _publicationsFor(_sel, mealType);
-    if (publications.isEmpty) {
-      return FxCard(
-        padding: const EdgeInsets.all(16),
-        color: FxColors.surfaceContainerLow,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.soup_kitchen_rounded,
-                  size: 18,
-                  color: FxColors.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: Text(mealLabel, style: FxText.title())),
-              ],
-            ),
-            const SizedBox(height: 8),
-            const Divider(height: 1),
-            const SizedBox(height: 8),
-            Text(
-              'No ${mealLabel.toLowerCase()} published for this date.',
-              style: FxText.bodySm(color: FxColors.onSurfaceVariant),
-            ),
-          ],
-        ),
-      );
-    }
-    return _mealCard(publications);
-  }
-
-  /// All items of [publications] as one flat list, deduped by item id so a
-  /// duplicated id renders once (and can never duplicate a widget key).
-  /// Items of an already-booked publication render without steppers.
-  Widget _mealItems(List<MenuPublication> publications) {
-    final children = <Widget>[];
-    final seenIds = <String>{};
-    for (var p = 0; p < publications.length; p++) {
-      final publication = publications[p];
-      final booked = _isPublicationBooked(_activeKey, publication);
-      for (final item in publication.items) {
-        final id = item.id ?? '';
-        if (id.isNotEmpty && !seenIds.add(id)) continue;
-        if (children.isNotEmpty) {
-          children.add(const SizedBox(height: 10));
-        }
-        children.add(_itemRow(publication, item, booked: booked));
-      }
-      if (publications.length > 1 && p != publications.length - 1) {
-        children.add(const SizedBox(height: 12));
-        children.add(const Divider(height: 1));
-        children.add(const SizedBox(height: 12));
-      }
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: children,
-    );
-  }
-
-  Widget _mealCard(List<MenuPublication> publications) {
-    final first = publications.first;
-    final meal = (first.mealType ?? '').toUpperCase();
-    final selected = _isSelected(first);
-    final mealLabel = _titleCase(first.mealType);
     final itemCount =
         publications.fold<int>(0, (sum, p) => sum + p.items.length);
-    final hasItems = publications.any((p) => p.items.isNotEmpty);
-    // A meal is only shown as booked when *every* publication of it is
-    // already booked; otherwise its open publications stay orderable and
-    // only the booked ones render their items as booked.
-    if (_isMealFullyBooked(_activeKey, meal, _sel)) {
-      return FxCard(
-        padding: const EdgeInsets.all(16),
-        color: FxColors.surfaceContainerLow,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.bookmark_added_rounded,
-                  size: 20,
-                  color: FxColors.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    mealLabel.isEmpty ? 'Menu' : mealLabel,
-                    style: FxText.title(),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Already booked for this date',
-              style: FxText.bodySm(color: FxColors.outline),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return FxCard(
-      padding: const EdgeInsets.all(16),
-      color: selected
-          ? FxColors.surfaceContainerLowest
-          : FxColors.surfaceContainerLow,
-      showShadow: selected,
+    return SizedBox(
+      width: double.infinity,
+      key: Key('meal_section_$mealType'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => _toggleMeal(first),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  Icon(
-                    selected
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    color: selected ? FxColors.primary : FxColors.outline,
-                    size: 24,
-                  ),
-                  const SizedBox(width: 12),
-                  const Icon(
-                    Icons.soup_kitchen_rounded,
-                    size: 18,
-                    color: FxColors.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          mealLabel.isEmpty ? 'Menu' : mealLabel,
-                          style: FxText.title(),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '$itemCount ${itemCount == 1 ? 'item' : 'items'}',
-                          style: FxText.bodySm(),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: FoodColors.indigo50,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.soup_kitchen_rounded,
+                  size: 16,
+                  color: FoodColors.indigo600,
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Text(
+                mealLabel.isEmpty ? 'Menu' : mealLabel,
+                style: FxText.title(color: FoodColors.slate900),
+              ),
+              if (itemCount > 0) ...[
+                const SizedBox(width: 6),
+                Text(
+                  '$itemCount ${itemCount == 1 ? 'item' : 'items'}',
+                  style: FxText.bodySm(color: FoodColors.slate400),
+                ),
+              ],
+            ],
           ),
+          if (_isMealFullyBooked(_activeKey, mealType, _sel)) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Already booked for this date',
+              style: FxText.bodySm(color: FoodColors.slate400),
+            ),
+          ],
           const SizedBox(height: 8),
-          const Divider(height: 1),
-          const SizedBox(height: 8),
-          if (!hasItems)
+          if (itemCount == 0)
             Text(
               'No ${mealLabel.toLowerCase()} published for this date.',
-              style: FxText.bodySm(color: FxColors.onSurfaceVariant),
+              style: FxText.bodySm(color: FoodColors.slate400),
             )
           else
             _mealItems(publications),
-          ],
+        ],
       ),
     );
   }
 
-  Widget _itemRow(
+  /// All items of [publications] as one flat list of web-style item cards,
+  /// deduped by item id so a duplicated id renders once (and can never
+  /// duplicate a widget key). Items of an already-booked publication render
+  /// with a "Booked" badge and no stepper.
+  Widget _mealItems(List<MenuPublication> publications) {
+    final children = <Widget>[];
+    final seenIds = <String>{};
+    for (final publication in publications) {
+      final booked = _isPublicationBooked(_activeKey, publication);
+      for (final item in publication.items) {
+        final id = item.id ?? '';
+        if (id.isNotEmpty && !seenIds.add(id)) continue;
+        children.add(_itemCard(publication, item, booked: booked));
+        children.add(const SizedBox(height: 8));
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+  }
+
+  /// One published menu item as a web `FoodItemCard`: dietary mark, name,
+  /// description, price and — depending on state — a "Booked" badge, the
+  /// "Unavailable" badge, an "Add" button or the quantity stepper.
+  Widget _itemCard(
     MenuPublication publication,
     PublicationItem item, {
     bool booked = false,
@@ -1853,136 +2018,178 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     final available = _isAvailable(item);
     final meal = (publication.mealType ?? '').toUpperCase();
     final qty = _qty(meal, item.id ?? '');
-    final price = item.price == null ? '' : '₹${_money(_priceOf(item))}';
     final isVeg = (item.dietaryType ?? '').toUpperCase() == 'VEG';
+    final description = (item.description ?? '').trim();
+    final price = item.price == null ? '' : '₹${_money(_priceOf(item))}';
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (isVeg) ...[
-          Container(
-            key: Key('veg_mark_${item.id}'),
-            width: 14,
-            height: 14,
-            margin: const EdgeInsets.only(top: 3),
-            decoration: BoxDecoration(
-              border: Border.all(color: const Color(0xFF16A34A), width: 1.5),
-              borderRadius: BorderRadius.circular(3),
-            ),
-            child: const Center(
-              child: Icon(Icons.circle, size: 6, color: Color(0xFF16A34A)),
+    return Container(
+      key: Key('item_card_${item.id}'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: booked || qty > 0
+            ? FoodColors.blue50.withValues(alpha: 0.4)
+            : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: booked
+              ? FoodColors.blue200
+              : qty > 0
+                  ? FoodColors.blue300
+                  : FoodColors.slate100,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FoodDietaryMark(key: Key('veg_mark_${item.id}'), isVeg: isVeg),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.itemName ?? 'Item',
+                  style: FxText.titleSm(
+                    color: available && !booked
+                        ? FoodColors.slate900
+                        : FoodColors.slate500,
+                  ),
+                ),
+                if (description.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    description,
+                    style: FxText.bodySm(color: FoodColors.slate500),
+                  ),
+                ],
+                if (price.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(price, style: FxText.titleSm(color: FoodColors.slate900)),
+                ],
+              ],
             ),
           ),
           const SizedBox(width: 8),
+          if (booked)
+            _bookedBadge()
+          else if (!available)
+            _unavailableBadge()
+          else if (qty == 0)
+            _addButton(publication, item)
+          else
+            _stepper(publication, item, qty),
         ],
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      ),
+    );
+  }
+
+  /// "Add" button shown until the first unit of an item is selected.
+  Widget _addButton(MenuPublication publication, PublicationItem item) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => _increment(publication, item),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: FoodColors.blue600),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                item.itemName ?? 'Item',
-                style: available && !booked
-                    ? FxText.body()
-                    : FxText.body(color: FxColors.outline),
-              ),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  if ((item.dietaryType ?? '').isNotEmpty)
-                    FxPill(text: _titleCase(item.dietaryType)),
-                  if (booked)
-                    const FxPill(text: 'Booked')
-                  else if (!available)
-                    const FxPill(
-                      text: 'Unavailable',
-                      color: FxColors.error,
-                      background: Color(0x1AB41340),
-                    ),
-                ],
-              ),
+              const Icon(Icons.add_rounded, size: 14, color: FoodColors.blue700),
+              const SizedBox(width: 4),
+              Text('Add', style: FxText.titleSm(color: FoodColors.blue700)),
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (price.isNotEmpty)
-              Text(price, style: FxText.titleSm()),
-            if (available && !booked) ...[
-              const SizedBox(height: 4),
-              Container(
-                decoration: BoxDecoration(
-                  color: FxColors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: FxColors.outlineVariant),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _stepButton(
-                      icon: Icons.remove_rounded,
-                      enabled: qty > 0,
-                      onTap: () => _decrement(publication, item),
-                    ),
-                    SizedBox(
-                      width: 28,
-                      child: Center(
-                        child: Text(
-                          '$qty',
-                          key: Key('food_booking_qty_${item.id}'),
-                          style: FxText.titleSm(),
-                        ),
-                      ),
-                    ),
-                    _stepButton(
-                      icon: Icons.add_rounded,
-                      enabled: true,
-                      filled: true,
-                      onTap: () => _increment(publication, item),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
+      ),
+    );
+  }
+
+  /// Quantity stepper (minus / qty / plus) shown once an item is selected.
+  Widget _stepper(MenuPublication publication, PublicationItem item, int qty) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _stepButton(
+          icon: Icons.remove_rounded,
+          onTap: () => _decrement(publication, item),
+        ),
+        SizedBox(
+          width: 28,
+          child: Center(
+            child: Text(
+              '$qty',
+              key: Key('food_booking_qty_${item.id}'),
+              style: FxText.titleSm(color: FoodColors.slate900),
+            ),
+          ),
+        ),
+        _stepButton(
+          icon: Icons.add_rounded,
+          onTap: () => _increment(publication, item),
         ),
       ],
     );
   }
 
+  /// Blue "Booked" badge — the meal already has an active booking.
+  Widget _bookedBadge() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: FoodColors.blue100,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: FoodColors.blue200),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.check_circle_rounded,
+            size: 13,
+            color: FoodColors.blue700,
+          ),
+          const SizedBox(width: 4),
+          Text('Booked', style: FxText.titleSm(color: FoodColors.blue700)),
+        ],
+      ),
+    );
+  }
+
+  /// Rose "Unavailable" badge — the item cannot be ordered at all.
+  Widget _unavailableBadge() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: FoodColors.rose50,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text('Unavailable', style: FxText.titleSm(color: FoodColors.rose600)),
+    );
+  }
+
+  /// One quantity stepper button — web parity: small blue-outlined square.
   Widget _stepButton({
     required IconData icon,
-    required bool enabled,
     required VoidCallback onTap,
-    bool filled = false,
   }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: enabled ? onTap : null,
-      child: Container(
-        decoration: BoxDecoration(
-          color: filled ? FxColors.primary : null,
-          borderRadius: BorderRadius.circular(10),
-          border: filled
-              ? null
-              : Border.all(
-                  color: enabled
-                      ? FxColors.primary
-                      : FxColors.outlineVariant,
-                ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Icon(
-            icon,
-            size: 18,
-            color: filled
-                ? FxColors.onPrimary
-                : (enabled ? FxColors.primary : FxColors.outlineVariant),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: FoodColors.blue600),
           ),
+          child: Icon(icon, size: 16, color: FoodColors.blue700),
         ),
       ),
     );

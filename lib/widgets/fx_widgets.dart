@@ -177,6 +177,9 @@ class _FxSuccessBannerState extends State<FxSuccessBanner> {
 }
 
 /// Primary CTA button with the indigo gradient + soft branded shadow.
+///
+/// [gradient] / [boxShadow] let blue/indigo themed flows (e.g. the Food
+/// screens) override the default indigo look without forking the widget.
 class FxPrimaryButton extends StatelessWidget {
   final String label;
   final IconData? trailingIcon;
@@ -185,6 +188,8 @@ class FxPrimaryButton extends StatelessWidget {
   final bool loading;
   final double height;
   final double radius;
+  final Gradient? gradient;
+  final List<BoxShadow>? boxShadow;
 
   const FxPrimaryButton({
     super.key,
@@ -195,6 +200,8 @@ class FxPrimaryButton extends StatelessWidget {
     this.loading = false,
     this.height = 56,
     this.radius = 18,
+    this.gradient,
+    this.boxShadow,
   });
 
   @override
@@ -208,9 +215,9 @@ class FxPrimaryButton extends StatelessWidget {
         child: Container(
           height: height,
           decoration: BoxDecoration(
-            gradient: FxGradients.indigo,
+            gradient: gradient ?? FxGradients.indigo,
             borderRadius: BorderRadius.circular(radius),
-            boxShadow: FxShadows.button,
+            boxShadow: boxShadow ?? FxShadows.button,
           ),
           alignment: Alignment.center,
           child: loading

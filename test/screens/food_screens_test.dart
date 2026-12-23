@@ -13,6 +13,7 @@ import 'package:employee_flutter/screens/food_bookings_screen.dart';
 import 'package:employee_flutter/screens/food_menu_detail_screen.dart';
 import 'package:employee_flutter/screens/food_menu_screen.dart';
 import 'package:employee_flutter/services/food_service.dart';
+import 'package:employee_flutter/widgets/food_ui.dart';
 import 'package:employee_flutter/widgets/fx_widgets.dart';
 import 'package:employee_flutter/widgets/skeletons.dart';
 
@@ -371,7 +372,7 @@ void main() {
                 w is Container &&
                 w.decoration is BoxDecoration &&
                 (w.decoration as BoxDecoration).color ==
-                    const Color(0xFF4C40DF),
+                    FoodColors.blue600,
           );
       expect(solidActive().evaluate(), hasLength(1));
       expect(
@@ -556,26 +557,26 @@ void main() {
 
       final confirmed =
           tester.widget<FxPill>(find.widgetWithText(FxPill, 'Confirmed'));
-      expect(confirmed.color, const Color(0xFF4C40DF));
-      expect(confirmed.background, const Color(0x1A4C40DF));
+      expect(confirmed.color, FoodColors.blue700);
+      expect(confirmed.background, FoodColors.blue100);
 
       final pending = tester.widget<FxPill>(
         find.widgetWithText(FxPill, 'Pending payment'),
       );
-      expect(pending.color, const Color(0xFFB45309));
-      expect(pending.background, const Color(0x1AF59E0B));
+      expect(pending.color, FoodColors.amber700);
+      expect(pending.background, FoodColors.amber100);
 
       final cancelled =
           tester.widget<FxPill>(find.widgetWithText(FxPill, 'Cancelled'));
-      expect(cancelled.color, const Color(0xFFB41340));
-      expect(cancelled.background, const Color(0x1AF43F5E));
+      expect(cancelled.color, FoodColors.slate500);
+      expect(cancelled.background, FoodColors.slate100);
 
       // Unknown status: neutral styling with a title-cased label.
       await tester.scrollUntilVisible(find.text('Some Other'), 200);
       final unknown =
           tester.widget<FxPill>(find.widgetWithText(FxPill, 'Some Other'));
-      expect(unknown.color, const Color(0xFF74777A));
-      expect(unknown.background, const Color(0xFFEEF1F4));
+      expect(unknown.color, FoodColors.slate500);
+      expect(unknown.background, FoodColors.slate100);
     });
 
     testWidgets('CANCELLED bookings show a badge and no Cancel action',
@@ -587,8 +588,9 @@ void main() {
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
-      expect(find.text('CANCELLED'), findsOneWidget);
+      // One status pill — the old duplicate "CANCELLED" badge is gone.
       expect(find.text('Cancelled'), findsOneWidget);
+      expect(find.text('CANCELLED'), findsNothing);
       expect(find.byKey(const Key('cancel_booking_cxl00001')), findsNothing);
       expect(find.byKey(const Key('cancel_booking_cnf00001')), findsOneWidget);
       expect(find.widgetWithText(FxPrimaryButton, 'Cancel'), findsNothing);

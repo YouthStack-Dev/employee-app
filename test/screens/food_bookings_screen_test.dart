@@ -347,4 +347,21 @@ void main() {
     expect(find.byKey(const Key('collection_error')), findsOneWidget);
     expect(find.text('Pickup window has closed'), findsOneWidget);
   });
+
+  testWidgets('shows the web Food shell: gradient header and pill tabs',
+      (tester) async {
+    final service = _FakeFoodService(bookings: [_booking()]);
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Food / Meal Booking'), findsOneWidget);
+    expect(
+      find.text('Order your daily meal from the office menu'),
+      findsOneWidget,
+    );
+    expect(find.text('Order Food'), findsOneWidget);
+    expect(find.text('My Bookings'), findsOneWidget);
+    // The history heading stays below the shell.
+    expect(find.text('My meal bookings'), findsOneWidget);
+  });
 }
