@@ -9,6 +9,10 @@ import '../constants/app_theme.dart';
 import '../widgets/food_ui.dart';
 import '../widgets/fx_widgets.dart';
 
+/// Current Cashfree hosted-checkout SDK. `cf.js` was retired and now returns
+/// 404, so keep this URL in one place and cover it with a regression test.
+const String cashfreeSdkUrl = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+
 /// Cashfree hosted checkout for one MealFleet payment.
 ///
 /// This is the only file that knows about Cashfree. It renders Cashfree's JS
@@ -49,6 +53,10 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.white)
+      ..addJavaScriptChannel(
+        'CashfreeCheckout',
+        onMessageReceived: _handleCheckoutMessage,
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: _handleNavigation,
@@ -104,6 +112,40 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
         value != 'javascript';
   }
 
+  void _handleCheckoutMessage(JavaScriptMessage message) {
+    final raw = message.message;
+    final separator = raw.indexOf(':');
+    final type = separator == -1 ? raw : raw.substring(0, separator);
+    final detail = separator == -1 ? '' : raw.substring(separator + 1);
+
+    if (type == 'completed') {
+      if (mounted && !_closing) {
+        _closing = true;
+        Navigator.of(context).pop(true);
+      }
+      return;
+    }
+
+    if (type == 'error' && mounted && !_closing) {
+      // The Cashfree SDK reports user cancellations and checkout errors here.
+      // Never treat them as paid — return to the payment screen, which will
+      // verify the authoritative server status.
+      if (detail.isNotEmpty) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(detail),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
+      _closing = true;
+      Navigator.of(context).pop(false);
+      return;
+    }
+  }
+
   Future<NavigationDecision> _handleNavigation(
     NavigationRequest request,
   ) async {
@@ -148,24 +190,41 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
 
   String _checkoutHtml() {
     final sessionId = _jsString(widget.paymentSessionId);
-    final returnUrl = _jsString(widget.returnUrl);
     return '''
 <!DOCTYPE html>
 <html>
   <head>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <script src="https://sdk.cashfree.com/js/v3/cf.js"></script>
+    <script src="$cashfreeSdkUrl"></script>
   </head>
   <body style="margin:0;background:#ffffff;">
     <script>
+      function notify(type, message) {
+        try {
+          if (window.CashfreeCheckout && window.CashfreeCheckout.postMessage) {
+            window.CashfreeCheckout.postMessage(type + ':' + (message || ''));
+          }
+        } catch (_) {}
+      }
+
       try {
         var cf = Cashfree({ mode: "$_sdkMode" });
         cf.checkout({
           paymentSessionId: $sessionId,
-          redirectTarget: "_self",
-          returnUrl: $returnUrl
+          redirectTarget: "_self"
+        }).then(function (result) {
+          if (result && result.error) {
+            notify('error', result.error.message || 'Payment was not completed');
+          } else if (result && result.paymentDetails) {
+            notify('completed', result.paymentDetails.paymentMessage || 'Payment completed');
+          } else if (result && result.redirect) {
+            notify('redirect', 'Payment will be redirected');
+          }
+        }).catch(function (error) {
+          notify('error', error && error.message ? error.message : 'Payment could not be started');
         });
       } catch (e) {
+        notify('error', e && e.message ? e.message : 'Unable to start the secure payment page');
         document.body.innerHTML = "<p style=\\"font-family:sans-serif;padding:16px;\\">Unable to start the secure payment page. Please go back and try again.</p>";
       }
     </script>

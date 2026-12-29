@@ -156,8 +156,16 @@ FoodBooking _booking({
   ],
 );
 
-Widget _wrap(FoodBooking booking, FoodService service) => MaterialApp(
-  home: FoodPaymentScreen(booking: booking, foodService: service),
+Widget _wrap(
+  FoodBooking booking,
+  FoodService service, {
+  FoodCheckoutLauncher? checkoutLauncher,
+}) => MaterialApp(
+  home: FoodPaymentScreen(
+    booking: booking,
+    foodService: service,
+    checkoutLauncher: checkoutLauncher,
+  ),
 );
 
 void main() {
@@ -335,5 +343,93 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('payment_pay')), findsOneWidget);
+  });
+
+  testWidgets('checkout completion alone does not confirm the booking', (
+    tester,
+  ) async {
+    final service = _PaymentFakeService()
+      ..createPaymentResult = {
+        'success': true,
+        'data': const FoodPayment(
+          id: 'pay_1',
+          bookingId: 'bk_1',
+          status: 'PENDING',
+          paymentSessionId: 'session_1',
+          amount: '240.00',
+          currency: 'INR',
+        ),
+      }
+      ..reconcilePaymentResult = {
+        'success': true,
+        'data': const FoodPayment(
+          id: 'pay_1',
+          bookingId: 'bk_1',
+          status: 'PENDING',
+          amount: '240.00',
+          currency: 'INR',
+        ),
+      };
+
+    await tester.pumpWidget(
+      _wrap(
+        _booking(),
+        service,
+        checkoutLauncher: (context, payment, returnUrl) async => true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('payment_pay')));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+    expect(service.reconcilePaymentCalls, 1);
+    expect(find.text('Payment pending'), findsOneWidget);
+    expect(find.text('Payment successful'), findsNothing);
+    expect(find.byKey(const Key('payment_done')), findsOneWidget);
+  });
+
+  testWidgets('server SUCCEEDED after checkout confirms the booking', (
+    tester,
+  ) async {
+    final service = _PaymentFakeService()
+      ..createPaymentResult = {
+        'success': true,
+        'data': const FoodPayment(
+          id: 'pay_1',
+          bookingId: 'bk_1',
+          status: 'PENDING',
+          paymentSessionId: 'session_1',
+          amount: '240.00',
+          currency: 'INR',
+        ),
+      }
+      ..reconcilePaymentResult = {
+        'success': true,
+        'data': const FoodPayment(
+          id: 'pay_1',
+          bookingId: 'bk_1',
+          status: 'SUCCEEDED',
+          amount: '240.00',
+          currency: 'INR',
+        ),
+      }
+      ..refreshedBooking = _booking(status: 'CONFIRMED');
+
+    await tester.pumpWidget(
+      _wrap(
+        _booking(),
+        service,
+        checkoutLauncher: (context, payment, returnUrl) async => true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('payment_pay')));
+    await tester.pumpAndSettle();
+
+    expect(service.reconcilePaymentCalls, 1);
+    expect(find.text('Payment successful'), findsOneWidget);
+    expect(find.text('Your booking is confirmed.'), findsOneWidget);
   });
 }

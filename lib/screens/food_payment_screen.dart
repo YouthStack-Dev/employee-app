@@ -15,6 +15,16 @@ import '../widgets/food_ui.dart';
 import '../widgets/fx_widgets.dart';
 import 'cashfree_checkout_screen.dart';
 
+/// Launches the hosted checkout for one payment and returns whether the
+/// customer reported completion. Injectable for widget tests; the default
+/// implementation opens [CashfreeCheckoutScreen].
+typedef FoodCheckoutLauncher =
+    Future<bool> Function(
+      BuildContext context,
+      FoodPayment payment,
+      String returnUrl,
+    );
+
 /// Result returned by [FoodPaymentScreen].
 ///
 /// [succeeded] is based on the authoritative MealFleet payment status, not on
@@ -38,12 +48,20 @@ class FoodPaymentResult {
 /// Company-paid, zero-total, already-confirmed and cancelled bookings never
 /// start a payment — they get a clear non-payment state instead.
 class FoodPaymentScreen extends StatefulWidget {
-  const FoodPaymentScreen({super.key, required this.booking, this.foodService});
+  const FoodPaymentScreen({
+    super.key,
+    required this.booking,
+    this.foodService,
+    this.checkoutLauncher,
+  });
 
   final FoodBooking booking;
 
   /// Injectable for tests; defaults to the real [FoodService].
   final FoodService? foodService;
+
+  /// Injectable hosted-checkout launcher; defaults to Cashfree in a WebView.
+  final FoodCheckoutLauncher? checkoutLauncher;
 
   @override
   State<FoodPaymentScreen> createState() => _FoodPaymentScreenState();
@@ -378,15 +396,20 @@ class _FoodPaymentScreenState extends State<FoodPaymentScreen> {
         ? '${ApiConstants.foodBaseUrl}/payment/return'
         : ApiConstants.foodPaymentReturnUrl(paymentId);
 
-    final completed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => CashfreeCheckoutScreen(
-          paymentSessionId: sessionId,
-          environment: payment.checkoutEnvironment ?? 'SANDBOX',
-          returnUrl: returnUrl,
-        ),
-      ),
-    );
+    final pageContext = context;
+    final launcher = widget.checkoutLauncher;
+    final checkoutFuture = launcher != null
+        ? launcher(pageContext, payment, returnUrl)
+        : Navigator.of(pageContext).push<bool>(
+            MaterialPageRoute(
+              builder: (_) => CashfreeCheckoutScreen(
+                paymentSessionId: sessionId,
+                environment: payment.checkoutEnvironment ?? 'SANDBOX',
+                returnUrl: returnUrl,
+              ),
+            ),
+          );
+    final completed = await checkoutFuture;
     if (!mounted) return;
 
     setState(() {
