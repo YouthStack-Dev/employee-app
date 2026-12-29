@@ -8,7 +8,6 @@ import 'package:employee_flutter/screens/food_group_payment_screen.dart';
 import 'package:employee_flutter/screens/food_payment_screen.dart'
     show FoodCheckoutLauncher;
 import 'package:employee_flutter/services/food_service.dart';
-import 'package:employee_flutter/widgets/fx_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -63,6 +62,25 @@ class _GroupFakeService implements FoodService {
   Future<Map<String, dynamic>> fetchActiveDeliveryWindows({
     String? officeId,
   }) async => {'success': true, 'data': const <ActiveDeliveryWindow>[]};
+
+  @override
+  Future<Map<String, dynamic>> fetchAccessStatus() async => {
+    'success': false,
+    'error': 'not used',
+  };
+
+  @override
+  Future<String> resolveAccessAwareError(String fallback) async => fallback;
+
+  @override
+  Future<Map<String, dynamic>> fetchBookingTimeline({
+    required String bookingId,
+  }) async => {'success': true, 'data': const <dynamic>[]};
+
+  @override
+  Future<Map<String, dynamic>> fetchBookingRefunds({
+    required String bookingId,
+  }) async => {'success': true, 'data': const <dynamic>[]};
 
   @override
   Future<Map<String, dynamic>> createBooking({
@@ -286,5 +304,38 @@ void main() {
 
     expect(find.text('No payment required'), findsOneWidget);
     expect(service.createPaymentGroupCalls, 0);
+  });
+
+  testWidgets('expired grouped payment shows order-expired message', (
+    tester,
+  ) async {
+    final service = _GroupFakeService()
+      ..createPaymentGroupResult = {
+        'success': true,
+        'data': const FoodPayment(
+          id: 'pay_group',
+          bookingId: 'bk_1',
+          bookingIds: ['bk_1', 'bk_2'],
+          status: 'EXPIRED',
+          amount: '240.00',
+          currency: 'INR',
+        ),
+      };
+
+    await tester.pumpWidget(
+      _wrap([_booking('bk_1'), _booking('bk_2')], service),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('group_payment_pay')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('group_payment_pay')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Order expired'), findsOneWidget);
+    expect(
+      find.text('This payment session expired. Please book again.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('group_payment_check_status')), findsNothing);
   });
 }

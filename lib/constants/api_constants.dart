@@ -61,11 +61,16 @@ class ApiConstants {
   static const String foodMenuAvailability = '/api/v1/menus/availability';
   static const String foodBookings = '/api/v1/bookings';
   static const String foodPaymentCheckout = '/api/v1/payments/checkout';
+  static const String foodAccessStatus = '/api/v1/food-config/access-status';
   static const String foodDeliveryWindowsActive =
       '/api/v1/food-config/delivery-windows/active';
 
   static String foodBookingDetail(String bookingId) =>
       '/api/v1/bookings/${Uri.encodeComponent(bookingId)}';
+  static String foodBookingTimeline(String bookingId) =>
+      '/api/v1/bookings/${Uri.encodeComponent(bookingId)}/timeline';
+  static String foodBookingRefunds(String bookingId) =>
+      '/api/v1/bookings/${Uri.encodeComponent(bookingId)}/refunds';
   static String foodBookingCancel(String bookingId) =>
       '/api/v1/bookings/${Uri.encodeComponent(bookingId)}/cancel';
   static String foodBookingPayments(String bookingId) =>

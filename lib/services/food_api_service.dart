@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
 import '../constants/error_messages.dart';
 import '../constants/food_constants.dart';
+import '../models/food_access_status_model.dart';
 import '../models/food_booking_model.dart';
 import '../models/food_booking_request.dart';
 import '../models/food_cancellation_request_model.dart';
@@ -14,6 +15,7 @@ import '../models/food_config_model.dart';
 import '../models/food_menu_model.dart';
 import '../models/food_payment_model.dart';
 import '../models/food_session_model.dart';
+import '../models/food_timeline_model.dart';
 import 'api_service.dart';
 
 /// Isolated error handling for the MealFleet (Food) API.
@@ -224,6 +226,30 @@ class FoodApiService {
     );
     return data
         .map((item) => ActiveDeliveryWindow.fromJson(item))
+        .toList(growable: false);
+  }
+
+  /// GET /api/v1/food-config/access-status — explains why Food is unavailable.
+  Future<FoodAccessStatus> fetchAccessStatus() async {
+    final data = await _getObject(ApiConstants.foodAccessStatus);
+    return FoodAccessStatus.fromJson(data);
+  }
+
+  /// GET /api/v1/bookings/{id}/timeline — booking and payment event history.
+  Future<List<FoodBookingTimelineEvent>> fetchBookingTimeline(
+    String bookingId,
+  ) async {
+    final data = await _getList(ApiConstants.foodBookingTimeline(bookingId));
+    return data
+        .map((item) => FoodBookingTimelineEvent.fromJson(item))
+        .toList(growable: false);
+  }
+
+  /// GET /api/v1/bookings/{id}/refunds — employee-visible refund history.
+  Future<List<FoodRefund>> fetchBookingRefunds(String bookingId) async {
+    final data = await _getList(ApiConstants.foodBookingRefunds(bookingId));
+    return data
+        .map((item) => FoodRefund.fromJson(item))
         .toList(growable: false);
   }
 

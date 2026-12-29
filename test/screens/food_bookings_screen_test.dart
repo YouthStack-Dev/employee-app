@@ -72,6 +72,25 @@ class _FakeFoodService implements FoodService {
   }
 
   @override
+  Future<Map<String, dynamic>> fetchAccessStatus() async => {
+    'success': false,
+    'error': 'not used',
+  };
+
+  @override
+  Future<String> resolveAccessAwareError(String fallback) async => fallback;
+
+  @override
+  Future<Map<String, dynamic>> fetchBookingTimeline({
+    required String bookingId,
+  }) async => {'success': true, 'data': const <dynamic>[]};
+
+  @override
+  Future<Map<String, dynamic>> fetchBookingRefunds({
+    required String bookingId,
+  }) async => {'success': true, 'data': const <dynamic>[]};
+
+  @override
   Future<Map<String, dynamic>> createBooking({
     required String publicationId,
     required Map<String, int> itemQuantities,

@@ -53,6 +53,8 @@ void main() {
       expect(const FoodPayment(status: ' succeeded ').isSucceeded, isTrue);
       expect(const FoodPayment(status: 'failed').isFailed, isTrue);
       expect(const FoodPayment(status: 'FAILED').isPending, isFalse);
+      expect(const FoodPayment(status: 'expired').isExpired, isTrue);
+      expect(const FoodPayment(status: 'EXPIRED').isPending, isFalse);
     });
 
     test('copyWith replaces only supplied fields', () {

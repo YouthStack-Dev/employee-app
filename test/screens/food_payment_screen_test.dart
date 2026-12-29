@@ -71,6 +71,25 @@ class _PaymentFakeService implements FoodService {
   }) async => {'success': true, 'data': const <ActiveDeliveryWindow>[]};
 
   @override
+  Future<Map<String, dynamic>> fetchAccessStatus() async => {
+    'success': false,
+    'error': 'not used',
+  };
+
+  @override
+  Future<String> resolveAccessAwareError(String fallback) async => fallback;
+
+  @override
+  Future<Map<String, dynamic>> fetchBookingTimeline({
+    required String bookingId,
+  }) async => {'success': true, 'data': const <dynamic>[]};
+
+  @override
+  Future<Map<String, dynamic>> fetchBookingRefunds({
+    required String bookingId,
+  }) async => {'success': true, 'data': const <dynamic>[]};
+
+  @override
   Future<Map<String, dynamic>> createBooking({
     required String publicationId,
     required Map<String, int> itemQuantities,
@@ -450,5 +469,68 @@ void main() {
     expect(service.reconcilePaymentCalls, 1);
     expect(find.text('Payment successful'), findsOneWidget);
     expect(find.text('Your booking is confirmed.'), findsOneWidget);
+  });
+
+  testWidgets('expired payment shows order-expired message and stops polling', (
+    tester,
+  ) async {
+    final service = _PaymentFakeService()
+      ..createPaymentResult = {
+        'success': true,
+        'data': const FoodPayment(
+          id: 'pay_1',
+          bookingId: 'bk_1',
+          status: 'EXPIRED',
+          amount: '240.00',
+          currency: 'INR',
+        ),
+      };
+
+    await tester.pumpWidget(_wrap(_booking(), service));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('payment_pay')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('payment_pay')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Order expired'), findsOneWidget);
+    expect(
+      find.text('This payment session expired. Please book again.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('payment_check_status')), findsNothing);
+  });
+
+  testWidgets('network retry reuses the same idempotency key', (tester) async {
+    final service = _PaymentFakeService()
+      ..createPaymentResult = {'success': false, 'error': 'Network error'};
+
+    await tester.pumpWidget(_wrap(_booking(), service));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('payment_pay')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('payment_pay')));
+    await tester.pumpAndSettle();
+    final firstKey = service.capturedIdempotencyKey;
+    expect(firstKey, isNotNull);
+
+    service.createPaymentResult = {
+      'success': true,
+      'data': const FoodPayment(
+        id: 'pay_1',
+        bookingId: 'bk_1',
+        status: 'SUCCEEDED',
+        amount: '240.00',
+        currency: 'INR',
+      ),
+    };
+    service.refreshedBooking = _booking(status: 'CONFIRMED');
+    await tester.ensureVisible(find.byKey(const Key('payment_pay')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('payment_pay')));
+    await tester.pumpAndSettle();
+
+    expect(service.createPaymentCalls, 2);
+    expect(service.capturedIdempotencyKey, firstKey);
   });
 }

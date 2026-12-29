@@ -76,6 +76,25 @@ class _FakeFoodService implements FoodService {
   }) async => {'success': true, 'data': <ActiveDeliveryWindow>[]};
 
   @override
+  Future<Map<String, dynamic>> fetchAccessStatus() async => {
+    'success': false,
+    'error': 'not used',
+  };
+
+  @override
+  Future<String> resolveAccessAwareError(String fallback) async => fallback;
+
+  @override
+  Future<Map<String, dynamic>> fetchBookingTimeline({
+    required String bookingId,
+  }) async => {'success': true, 'data': const <dynamic>[]};
+
+  @override
+  Future<Map<String, dynamic>> fetchBookingRefunds({
+    required String bookingId,
+  }) async => {'success': true, 'data': const <dynamic>[]};
+
+  @override
   Future<Map<String, dynamic>> createBooking({
     required String publicationId,
     required Map<String, int> itemQuantities,
@@ -348,8 +367,9 @@ void main() {
 
     // Stage 7.9 — veg (green) / non-veg (red) square indicators, matching
     // the booking builder. Unknown/missing dietary types render no mark.
-    testWidgets('veg shows green and non-veg shows red indicator',
-        (tester) async {
+    testWidgets('veg shows green and non-veg shows red indicator', (
+      tester,
+    ) async {
       // Tall surface so all three item cards are built (lazy list).
       tester.view.physicalSize = const Size(1200, 2400);
       tester.view.devicePixelRatio = 1.0;
@@ -375,16 +395,19 @@ void main() {
         isAvailable: true,
         dietaryType: 'UNKNOWN',
       );
-      final publication =
-          _publication(items: const [vegItem, nonVegItem, unknownItem]);
+      final publication = _publication(
+        items: const [vegItem, nonVegItem, unknownItem],
+      );
 
-      await tester
-          .pumpWidget(_wrap(FoodMenuDetailScreen(publication: publication)));
+      await tester.pumpWidget(
+        _wrap(FoodMenuDetailScreen(publication: publication)),
+      );
       await tester.pumpAndSettle();
 
       Color borderColorOf(int index) {
-        final container = tester
-            .widget<Container>(find.byKey(Key('dietary_mark_$index')));
+        final container = tester.widget<Container>(
+          find.byKey(Key('dietary_mark_$index')),
+        );
         final decoration = container.decoration! as BoxDecoration;
         return (decoration.border! as Border).top.color;
       }
@@ -412,8 +435,10 @@ void main() {
       // Identical footprint for both: 14x14 mark (17 high incl. top margin).
       expect(tester.getSize(vegMark), tester.getSize(nonVegMark));
       expect(tester.getSize(vegMark), const Size(14, 17));
-      expect(tester.getTopLeft(vegMark).dx,
-          closeTo(tester.getTopLeft(nonVegMark).dx, 0.01));
+      expect(
+        tester.getTopLeft(vegMark).dx,
+        closeTo(tester.getTopLeft(nonVegMark).dx, 0.01),
+      );
     });
   });
 

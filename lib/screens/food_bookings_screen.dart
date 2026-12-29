@@ -12,6 +12,7 @@ import '../widgets/connectivity_widgets.dart';
 import '../widgets/food_ui.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
+import 'food_booking_history_screen.dart';
 import 'food_payment_screen.dart';
 
 /// The authenticated employee's MealFleet bookings with cancellation and
@@ -106,13 +107,18 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     if (!mounted) return;
 
     if (result['success'] != true) {
+      final fallback =
+          result['error']?.toString() ??
+          'Unable to load your food bookings. Please try again.';
+      final accessAwareError = await _foodService.resolveAccessAwareError(
+        fallback,
+      );
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
         _bookings = <FoodBooking>[];
         _requests.clear();
-        _error =
-            result['error']?.toString() ??
-            'Unable to load your food bookings. Please try again.';
+        _error = accessAwareError;
       });
       return;
     }
@@ -403,6 +409,17 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     );
   }
 
+  Future<void> _openHistory(FoodBooking booking) {
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => FoodBookingHistoryScreen(
+          booking: booking,
+          foodService: _foodService,
+        ),
+      ),
+    );
+  }
+
   /// Opens the employee payment flow for a pending booking. The list is
   /// refreshed on return either way because the server owns payment and
   /// booking state.
@@ -641,6 +658,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     final canPickup =
         booking.status == 'CONFIRMED' && booking.fulfillmentStatus == 'READY';
     final canPay = booking.requiresPayment && (booking.id ?? '').isNotEmpty;
+    final canHistory = (booking.id ?? '').trim().isNotEmpty;
     final paymentPill = _paymentPill(booking);
 
     final footer = <String>[
@@ -738,7 +756,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
             const SizedBox(height: 10),
             _cancellationStatus(request),
           ],
-          if (canPay || canCancel || canPickup) ...[
+          if (canPay || canCancel || canPickup || canHistory) ...[
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -773,6 +791,16 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
                     foreground: FoodColors.rose600,
                     height: 34,
                     onPressed: () => _openCancel(booking),
+                  ),
+                if (canHistory)
+                  FoodOutlineButton(
+                    key: Key('history_booking_${booking.id}'),
+                    label: 'History',
+                    icon: Icons.history_rounded,
+                    borderColor: FoodColors.slate200,
+                    foreground: FoodColors.slate700,
+                    height: 34,
+                    onPressed: () => _openHistory(booking),
                   ),
               ],
             ),

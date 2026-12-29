@@ -119,7 +119,11 @@ const Map<String, String> foodErrorMessages = {
   'FOOD_PAYER_SELECTION_NOT_AVAILABLE': "Payer selection isn't available.",
   'FOOD_PAYER_SELECTION_REQUIRED': 'Choose who will pay before continuing.',
   'FOOD_BOOKING_ALREADY_CONFIRMED': 'This booking is already confirmed.',
-  'FOOD_BOOKING_NOT_PAYABLE': "This booking can't be paid.",
+  'FOOD_BOOKING_ALREADY_CANCELLED':
+      'This booking was cancelled and can no longer be paid.',
+  'FOOD_BOOKING_EXPIRED': 'This order has expired. Please book again.',
+  'FOOD_BOOKING_NOT_PAYABLE':
+      'This order has expired or can no longer be paid. Please book again.',
   'FOOD_PAYMENT_ALREADY_STARTED':
       'A payment attempt is already in progress for this booking.',
   'FOOD_PAYMENT_ALREADY_SUCCEEDED': 'This booking has already been paid.',

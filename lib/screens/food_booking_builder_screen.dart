@@ -304,9 +304,10 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       // Keep any previously known booked keys; do not assume the
       // request succeeded or that nothing is booked.
       _bookingsLoaded = true;
-      _bookingsError =
+      final fallback =
           result['error']?.toString() ??
           'Unable to load your food bookings. Please try again.';
+      _bookingsError = await _foodService.resolveAccessAwareError(fallback);
     }
   }
 
@@ -365,6 +366,14 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     });
     final result = await _foodService.fetchPublishedMenus(serviceDate: key);
     if (!mounted) return;
+    String? loadError;
+    if (result['success'] != true) {
+      final fallback =
+          result['error']?.toString() ??
+          'Unable to load menus. Please try again.';
+      loadError = await _foodService.resolveAccessAwareError(fallback);
+      if (!mounted) return;
+    }
     setState(() {
       sel.isLoading = false;
       sel.fetched = true;
@@ -376,9 +385,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         sel.error = null;
       } else {
         sel.menus = <MenuPublication>[];
-        sel.error =
-            result['error']?.toString() ??
-            'Unable to load menus. Please try again.';
+        sel.error = loadError ?? 'Unable to load menus. Please try again.';
       }
     });
     if (result['success'] == true) {

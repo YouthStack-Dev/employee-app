@@ -71,7 +71,9 @@ class FoodPayment {
 
   bool get isFailed => _normalizedStatus == 'FAILED';
 
-  bool get isPending => !isSucceeded && !isFailed;
+  bool get isExpired => _normalizedStatus == 'EXPIRED';
+
+  bool get isPending => !isSucceeded && !isFailed && !isExpired;
 
   bool get hasUsableCheckout => (paymentSessionId ?? '').trim().isNotEmpty;
 

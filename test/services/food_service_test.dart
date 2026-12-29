@@ -6,7 +6,9 @@ import 'package:employee_flutter/models/food_booking_model.dart';
 import 'package:employee_flutter/models/food_cancellation_request_model.dart';
 import 'package:employee_flutter/models/food_collection_model.dart';
 import 'package:employee_flutter/models/food_config_model.dart';
+import 'package:employee_flutter/models/food_access_status_model.dart';
 import 'package:employee_flutter/models/food_menu_model.dart';
+import 'package:employee_flutter/models/food_timeline_model.dart';
 import 'package:employee_flutter/models/food_payment_model.dart';
 import 'package:employee_flutter/models/food_session_model.dart';
 import 'package:employee_flutter/services/food_api_service.dart';
@@ -766,5 +768,76 @@ void main() {
       expect(adapter.capturedMethods.single, 'GET');
       expect(adapter.capturedUris.single, endsWith('/api/v1/bookings/bk_1'));
     });
+  });
+
+  test('fetchAccessStatus parses the effective access decision', () async {
+    final adapter = _QueueAdapter([
+      _ResponseSpec(<String, dynamic>{
+        'allowed': false,
+        'code': 'FOOD_EMPLOYEE_ACCESS_DISABLED',
+        'message': 'Employee is not enabled for Food service at this office',
+        'office_id': 'office-1',
+        'tenant_enabled': true,
+        'office_enabled': true,
+        'employee_access_configured': true,
+        'employee_access_enabled': false,
+      }),
+    ]);
+
+    final result = await _serviceWith(adapter).fetchAccessStatus();
+
+    expect(result['success'], isTrue);
+    final status = result['data'] as FoodAccessStatus;
+    expect(status.isAllowed, isFalse);
+    expect(status.code, 'FOOD_EMPLOYEE_ACCESS_DISABLED');
+    expect(status.employeeAccessEnabled, isFalse);
+  });
+
+  test('fetchBookingTimeline parses booking and payment events', () async {
+    final adapter = _QueueAdapter([
+      _ResponseSpec(<dynamic>[
+        <String, dynamic>{
+          'id': 'event_1',
+          'event_type': 'BOOKING_CREATED',
+          'to_status': 'CREATED',
+          'occurred_at': '2026-12-29T10:00:00Z',
+          'details': <String, dynamic>{'meal_type': 'LUNCH'},
+        },
+      ]),
+    ]);
+
+    final result = await _serviceWith(
+      adapter,
+    ).fetchBookingTimeline(bookingId: 'bk_1');
+
+    expect(result['success'], isTrue);
+    final events = result['data'] as List<FoodBookingTimelineEvent>;
+    expect(events.single.eventType, 'BOOKING_CREATED');
+    expect(events.single.details?['meal_type'], 'LUNCH');
+  });
+
+  test('fetchBookingRefunds parses employee refund history', () async {
+    final adapter = _QueueAdapter([
+      _ResponseSpec(<dynamic>[
+        <String, dynamic>{
+          'id': 'refund_1',
+          'booking_id': 'bk_1',
+          'amount': '120.00',
+          'currency': 'INR',
+          'status': 'SUCCEEDED',
+          'reason': 'Booking cancelled',
+          'refund_type': 'GATEWAY',
+        },
+      ]),
+    ]);
+
+    final result = await _serviceWith(
+      adapter,
+    ).fetchBookingRefunds(bookingId: 'bk_1');
+
+    expect(result['success'], isTrue);
+    final refunds = result['data'] as List<FoodRefund>;
+    expect(refunds.single.id, 'refund_1');
+    expect(refunds.single.amount, '120.00');
   });
 }

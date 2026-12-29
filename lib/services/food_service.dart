@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 
 import '../constants/food_constants.dart';
+import '../models/food_access_status_model.dart';
 import '../models/food_booking_request.dart';
 import 'food_api_service.dart';
 
@@ -172,6 +173,95 @@ class FoodService {
         'error': FoodApiError.resolve(
           e,
           fallback: 'Unable to load delivery windows. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// GET /api/v1/food-config/access-status — effective Food access decision.
+  Future<Map<String, dynamic>> fetchAccessStatus() async {
+    try {
+      final status = await _apiService.fetchAccessStatus();
+      return {'success': true, 'data': status};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to check Food access. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// Returns a specific Food access explanation when the access-status API can
+  /// provide one, otherwise the original error remains unchanged.
+  Future<String> resolveAccessAwareError(String fallback) async {
+    final result = await fetchAccessStatus();
+    if (result['success'] != true || result['data'] is! FoodAccessStatus) {
+      return fallback;
+    }
+    final status = result['data'] as FoodAccessStatus;
+    if (!status.isAllowed && (status.message ?? '').trim().isNotEmpty) {
+      return status.message!.trim();
+    }
+    return fallback;
+  }
+
+  /// GET /api/v1/bookings/{id}/timeline — booking and payment event history.
+  Future<Map<String, dynamic>> fetchBookingTimeline({
+    required String bookingId,
+  }) async {
+    final id = bookingId.trim();
+    if (id.isEmpty) {
+      return {'success': false, 'error': 'Booking not found.'};
+    }
+    try {
+      final events = await _apiService.fetchBookingTimeline(id);
+      return {'success': true, 'data': events};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to load the booking timeline. Please try again.',
+        ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// GET /api/v1/bookings/{id}/refunds — employee-visible refund history.
+  Future<Map<String, dynamic>> fetchBookingRefunds({
+    required String bookingId,
+  }) async {
+    final id = bookingId.trim();
+    if (id.isEmpty) {
+      return {'success': false, 'error': 'Booking not found.'};
+    }
+    try {
+      final refunds = await _apiService.fetchBookingRefunds(id);
+      return {'success': true, 'data': refunds};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to load refunds. Please try again.',
         ),
       };
     } catch (_) {

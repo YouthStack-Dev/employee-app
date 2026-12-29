@@ -374,6 +374,20 @@ class _FoodGroupPaymentScreenState extends State<FoodGroupPaymentScreen> {
       return;
     }
 
+    if (code == 'FOOD_BOOKING_NOT_PAYABLE' ||
+        code == 'FOOD_BOOKING_EXPIRED' ||
+        code == 'FOOD_BOOKING_ALREADY_CANCELLED') {
+      setState(() {
+        _submitting = false;
+        _error =
+            _nonPayableMessage ??
+            (code == 'FOOD_BOOKING_ALREADY_CANCELLED'
+                ? 'One of these bookings was cancelled and can no longer be paid.'
+                : 'This order has expired or can no longer be paid. Please book again.');
+      });
+      return;
+    }
+
     if (code == 'IDEMPOTENCY_KEY_REUSED') {
       await FoodPaymentStore.clearIdempotencyAttempt(bookingId);
       if (!mounted) return;
@@ -419,7 +433,7 @@ class _FoodGroupPaymentScreenState extends State<FoodGroupPaymentScreen> {
       });
       return true;
     }
-    if (payment.isFailed) {
+    if (payment.isFailed || payment.isExpired) {
       setState(() {
         _payment = payment;
         _storedPaymentId = (payment.id ?? paymentId).trim();
@@ -521,6 +535,8 @@ class _FoodGroupPaymentScreenState extends State<FoodGroupPaymentScreen> {
     if (payment.isSucceeded) {
       await _refreshBookingsFromServer();
       await _clearAttemptsForAllBookings();
+    } else if (payment.isExpired) {
+      await _clearAttemptsForAllBookings();
     } else if (payment.isPending) {
       await _startPolling();
     }
@@ -591,6 +607,11 @@ class _FoodGroupPaymentScreenState extends State<FoodGroupPaymentScreen> {
       }
       if (payment.isFailed) {
         _pollTimer?.cancel();
+        return;
+      }
+      if (payment.isExpired) {
+        _pollTimer?.cancel();
+        await _clearAttemptsForAllBookings();
         return;
       }
     } else {
@@ -999,6 +1020,8 @@ class _FoodGroupPaymentScreenState extends State<FoodGroupPaymentScreen> {
     final status = (_payment?.status ?? '').trim().toUpperCase();
     final success = _isSuccess;
     final failed = !success && status == 'FAILED';
+    final expired = !success && status == 'EXPIRED';
+    final pending = !success && !failed && !expired;
 
     final IconData icon;
     final Color color;
@@ -1020,6 +1043,12 @@ class _FoodGroupPaymentScreenState extends State<FoodGroupPaymentScreen> {
       background = FoodColors.rose50;
       headline = 'Payment failed';
       detail = 'No money was captured. You can try the payment again.';
+    } else if (expired) {
+      icon = Icons.timer_off_rounded;
+      color = FoodColors.slate600;
+      background = FoodColors.slate100;
+      headline = 'Order expired';
+      detail = 'This payment session expired. Please book again.';
     } else {
       icon = Icons.hourglass_top_rounded;
       color = FoodColors.amber700;
@@ -1046,6 +1075,8 @@ class _FoodGroupPaymentScreenState extends State<FoodGroupPaymentScreen> {
                 ? FoodColors.green100
                 : failed
                 ? FoodColors.rose100
+                : expired
+                ? FoodColors.slate200
                 : FoodColors.amber100,
           ),
           child: Column(
@@ -1085,7 +1116,7 @@ class _FoodGroupPaymentScreenState extends State<FoodGroupPaymentScreen> {
           ),
           const SizedBox(height: 10),
         ],
-        if (!success && !failed) ...[
+        if (pending) ...[
           if (_payment?.hasUsableCheckout == true || _payment == null) ...[
             FxSecondaryButton(
               key: const Key('group_payment_reopen_checkout'),
@@ -1174,6 +1205,8 @@ class _FoodGroupPaymentScreenState extends State<FoodGroupPaymentScreen> {
         return 'Succeeded';
       case 'FAILED':
         return 'Failed';
+      case 'EXPIRED':
+        return 'Expired';
       case 'PENDING':
         return 'Pending';
       default:
