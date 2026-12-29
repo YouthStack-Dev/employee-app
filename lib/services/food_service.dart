@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:dio/dio.dart';
 
+import '../constants/food_constants.dart';
 import '../models/food_booking_request.dart';
 import 'food_api_service.dart';
 
@@ -14,12 +15,12 @@ import 'food_api_service.dart';
 ///
 /// Covers session, menu discovery, bookings, booking creation, direct
 /// cancellation (PENDING_PAYMENT), vendor-reviewed cancellation requests
-/// (CONFIRMED), pickup/collection details, and active delivery windows.
-/// Nothing is submitted automatically — callers invoke write methods
-/// explicitly.
+/// (CONFIRMED), pickup/collection details, active delivery windows, and
+/// Cashfree payments (create, status and reconcile). Nothing is submitted
+/// automatically — callers invoke write methods explicitly.
 class FoodService {
   FoodService({FoodApiService? apiService})
-      : _apiService = apiService ?? FoodApiService();
+    : _apiService = apiService ?? FoodApiService();
 
   final FoodApiService _apiService;
 
@@ -30,6 +31,20 @@ class FoodService {
   ];
 
   static final Random _random = Random();
+
+  /// Indian mobile numbers accepted by the payments API
+  /// (`customer_phone` must match `^[6-9][0-9]{9}$`).
+  static final RegExp customerPhonePattern = RegExp(r'^[6-9][0-9]{9}$');
+
+  /// Normalizes pasted or formatted Indian mobile numbers to the contract's
+  /// 10-digit `6-9…` form. Returns the trimmed input when it is not a valid
+  /// number so callers can show their own validation message.
+  static String normalizeCustomerPhone(String raw) {
+    final trimmed = raw.trim();
+    final digits = trimmed.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length > 10) return digits.substring(digits.length - 10);
+    return digits;
+  }
 
   /// GET /api/v1/session — authenticated food session (open schema).
   Future<Map<String, dynamic>> getSession() async {
@@ -117,10 +132,7 @@ class FoodService {
     String? status,
   }) async {
     if (status != null && !_allowedStatuses.contains(status)) {
-      return {
-        'success': false,
-        'error': 'Invalid booking status filter.',
-      };
+      return {'success': false, 'error': 'Invalid booking status filter.'};
     }
     try {
       final bookings = await _apiService.fetchBookings(
@@ -194,8 +206,9 @@ class FoodService {
             quantity: entry.value,
           ),
       ],
-      beneficiaryEmployeeId:
-          beneficiary == null || beneficiary.isEmpty ? null : beneficiary,
+      beneficiaryEmployeeId: beneficiary == null || beneficiary.isEmpty
+          ? null
+          : beneficiary,
     );
 
     final validationError = request.validate();
@@ -291,7 +304,8 @@ class FoodService {
         'success': false,
         'error': FoodApiError.resolve(
           e,
-          fallback: 'Unable to submit your cancellation request. Please try again.',
+          fallback:
+              'Unable to submit your cancellation request. Please try again.',
         ),
       };
     } catch (_) {
@@ -357,9 +371,163 @@ class FoodService {
     }
   }
 
+  /// GET /api/v1/bookings/{id} — latest state of one employee booking.
+  Future<Map<String, dynamic>> fetchBooking({required String bookingId}) async {
+    final id = bookingId.trim();
+    if (id.isEmpty) {
+      return {'success': false, 'error': 'Booking not found.'};
+    }
+    try {
+      final booking = await _apiService.fetchBooking(id);
+      return {'success': true, 'data': booking};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to load your booking. Please try again.',
+        ),
+        if (FoodApiError.code(e) != null) 'code': FoodApiError.code(e),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// POST /api/v1/bookings/{id}/payments — starts a Cashfree payment for a
+  /// `PENDING_PAYMENT` booking. [customerPhone] must match
+  /// `^[6-9][0-9]{9}$`; it is normalized and validated before any network
+  /// call.
+  ///
+  /// The `Idempotency-Key` header (8..100 chars) is a UUID: pass the same
+  /// key when retrying an attempt whose outcome is unknown so the server
+  /// never creates two payments for one booking, and a fresh key (or omit
+  /// [idempotencyKey]) only for a genuinely new payment attempt.
+  Future<Map<String, dynamic>> createPayment({
+    required String bookingId,
+    required String customerPhone,
+    String? idempotencyKey,
+  }) async {
+    final id = bookingId.trim();
+    if (id.isEmpty) {
+      return {'success': false, 'error': 'Booking not found.'};
+    }
+    final phone = normalizeCustomerPhone(customerPhone);
+    if (!customerPhonePattern.hasMatch(phone)) {
+      return {
+        'success': false,
+        'error': 'Please enter a valid 10-digit mobile number.',
+      };
+    }
+    final key = (idempotencyKey ?? '').trim().isNotEmpty
+        ? idempotencyKey!.trim()
+        : newPaymentIdempotencyKey();
+    try {
+      final payment = await _apiService.createPayment(
+        bookingId: id,
+        customerPhone: phone,
+        idempotencyKey: key,
+      );
+      return {'success': true, 'data': payment};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to start the payment. Please try again.',
+        ),
+        if (FoodApiError.code(e) != null) 'code': FoodApiError.code(e),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// GET /api/v1/payments/{id} — payment status, used to poll the outcome
+  /// after the Cashfree checkout returns to the app.
+  Future<Map<String, dynamic>> fetchPayment({required String paymentId}) async {
+    final id = paymentId.trim();
+    if (id.isEmpty) {
+      return {'success': false, 'error': 'Payment not found.'};
+    }
+    try {
+      final payment = await _apiService.fetchPayment(id);
+      return {'success': true, 'data': payment};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to load the payment status. Please try again.',
+        ),
+        if (FoodApiError.code(e) != null) 'code': FoodApiError.code(e),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// POST /api/v1/payments/{id}/reconcile — authoritative provider check used
+  /// by the explicit "Check status" action and after checkout returns.
+  Future<Map<String, dynamic>> reconcilePayment({
+    required String paymentId,
+  }) async {
+    final id = paymentId.trim();
+    if (id.isEmpty) {
+      return {'success': false, 'error': 'Payment not found.'};
+    }
+    try {
+      final payment = await _apiService.reconcilePayment(id);
+      return {'success': true, 'data': payment};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to verify the payment. Please try again.',
+        ),
+        if (FoodApiError.code(e) != null) 'code': FoodApiError.code(e),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
   static String _newIdempotencyKey(String bookingId) {
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final suffix = _random.nextInt(1 << 32).toRadixString(36);
     return 'cancel-$bookingId-$timestamp-$suffix';
+  }
+
+  /// A random RFC-4122 version-4 UUID for payment `Idempotency-Key`
+  /// headers (36 chars, inside the 8..100 contract range). Idempotency
+  /// keys are not secrets, so `Random.secure()` is not required.
+  static String newPaymentIdempotencyKey() {
+    final bytes = List<int>.generate(16, (_) => _random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+    bytes[8] = (bytes[8] & 0x3f) | 0x80; // RFC-4122 variant
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-'
+        '${hex.substring(20, 32)}';
+  }
+
+  /// Maps a known MealFleet payment error to its friendly copy.
+  static String paymentErrorMessage(String? code) {
+    final normalized = (code ?? '').trim();
+    return foodErrorMessages[normalized] ??
+        'Unable to complete the payment. Please try again.';
   }
 }

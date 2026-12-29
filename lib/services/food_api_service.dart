@@ -12,6 +12,7 @@ import '../models/food_cancellation_request_model.dart';
 import '../models/food_collection_model.dart';
 import '../models/food_config_model.dart';
 import '../models/food_menu_model.dart';
+import '../models/food_payment_model.dart';
 import '../models/food_session_model.dart';
 
 /// Isolated error handling for the MealFleet (Food) API.
@@ -31,10 +32,7 @@ class FoodApiError {
       'Something went wrong. Please try again.';
 
   /// Converts a food-API [DioException] into a user-friendly message.
-  static String resolve(
-    DioException e, {
-    String fallback = _genericFallback,
-  }) {
+  static String resolve(DioException e, {String fallback = _genericFallback}) {
     if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.sendTimeout ||
         e.type == DioExceptionType.receiveTimeout) {
@@ -107,18 +105,33 @@ class FoodApiError {
     final detail = data['detail'];
     if (detail is! Map) return null;
 
-    final rawCode = detail['code'] ?? detail['error_code'];
-    final code = rawCode is String ? rawCode.trim() : '';
+    final code = _codeFromDetailMap(detail);
     final rawMessage = detail['message'];
     final message = rawMessage is String ? rawMessage.trim() : '';
 
-    if (code.isNotEmpty) {
+    if (code != null && code.isNotEmpty) {
       final mapped = foodErrorMessages[code];
       if (mapped != null) return mapped;
     }
     if (message.isNotEmpty) return message;
-    if (code.isNotEmpty) return code;
+    if (code != null && code.isNotEmpty) return code;
     return null;
+  }
+
+  /// Extracts the MealFleet error code from a FastAPI error response, if any.
+  static String? code(DioException e) {
+    final data = e.response?.data;
+    if (data is! Map) return null;
+    final detail = data['detail'];
+    if (detail is! Map) return null;
+    return _codeFromDetailMap(detail);
+  }
+
+  static String? _codeFromDetailMap(Map<dynamic, dynamic> detail) {
+    final rawCode = detail['code'] ?? detail['error_code'];
+    if (rawCode is! String) return null;
+    final code = rawCode.trim();
+    return code.isEmpty ? null : code;
   }
 }
 
@@ -226,9 +239,7 @@ class FoodApiService {
   /// POST /api/v1/bookings/{id}/cancel — direct cancellation for
   /// `PENDING_PAYMENT` bookings (no body).
   Future<FoodBooking> cancelBooking(String bookingId) async {
-    final data = await _postObject(
-      ApiConstants.foodBookingCancel(bookingId),
-    );
+    final data = await _postObject(ApiConstants.foodBookingCancel(bookingId));
     return FoodBooking.fromJson(data);
   }
 
@@ -266,6 +277,43 @@ class FoodApiService {
       ApiConstants.foodBookingCollection(bookingId),
     );
     return FoodCollection.fromJson(data);
+  }
+
+  /// GET /api/v1/bookings/{id} — latest state of one employee booking.
+  Future<FoodBooking> fetchBooking(String bookingId) async {
+    final data = await _getObject(ApiConstants.foodBookingDetail(bookingId));
+    return FoodBooking.fromJson(data);
+  }
+
+  /// POST /api/v1/bookings/{id}/payments — starts a Cashfree payment for a
+  /// `PENDING_PAYMENT` booking. Requires an `Idempotency-Key` header
+  /// (8..100 chars) and the payer's `customer_phone`.
+  Future<FoodPayment> createPayment({
+    required String bookingId,
+    required String customerPhone,
+    required String idempotencyKey,
+  }) async {
+    final data = await _postObject(
+      ApiConstants.foodBookingPayments(bookingId),
+      data: {'customer_phone': customerPhone},
+      headers: {'Idempotency-Key': idempotencyKey},
+    );
+    return FoodPayment.fromJson(data);
+  }
+
+  /// GET /api/v1/payments/{id} — payment status (for post-checkout polling).
+  Future<FoodPayment> fetchPayment(String paymentId) async {
+    final data = await _getObject(ApiConstants.foodPayment(paymentId));
+    return FoodPayment.fromJson(data);
+  }
+
+  /// POST /api/v1/payments/{id}/reconcile — asks the server to re-check the
+  /// payment with Cashfree. Browser callbacks alone never confirm payment.
+  Future<FoodPayment> reconcilePayment(String paymentId) async {
+    final data = await _postObject(
+      ApiConstants.foodPaymentReconcile(paymentId),
+    );
+    return FoodPayment.fromJson(data);
   }
 
   Future<List<Map<String, dynamic>>> _getList(

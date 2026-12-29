@@ -64,6 +64,13 @@ class FoodColors {
   static const Color veg = Color(0xFF16A34A);
   static const Color nonVeg = Color(0xFFDC2626);
 
+  // Green — paid / company-paid confirmation states.
+  static const Color green50 = Color(0xFFF0FDF4);
+  static const Color green100 = Color(0xFFDCFCE7);
+  static const Color green200 = Color(0xFFBBF7D0);
+  static const Color green600 = Color(0xFF16A34A);
+  static const Color green700 = Color(0xFF15803D);
+
   // Sky — delivery-window info.
   static const Color sky50 = Color(0xFFF0F9FF);
   static const Color sky100 = Color(0xFFE0F2FE);
@@ -231,11 +238,13 @@ class FoodOutlineButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon,
-                    size: 16,
-                    color: onPressed == null
-                        ? foreground.withValues(alpha: 0.5)
-                        : foreground),
+                Icon(
+                  icon,
+                  size: 16,
+                  color: onPressed == null
+                      ? foreground.withValues(alpha: 0.5)
+                      : foreground,
+                ),
                 const SizedBox(width: 6),
               ],
               Text(

@@ -12,6 +12,7 @@ import '../widgets/connectivity_widgets.dart';
 import '../widgets/food_ui.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
+import 'food_payment_screen.dart';
 
 /// The authenticated employee's MealFleet bookings with cancellation and
 /// pickup details.
@@ -64,8 +65,9 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
   /// Delivery windows per meal type ("8:00 AM – 9:30 AM"); failures are
   /// silent — the cards simply stay without timings.
   Future<void> _loadDeliveryWindows({String? officeId}) async {
-    final result =
-        await _foodService.fetchActiveDeliveryWindows(officeId: officeId);
+    final result = await _foodService.fetchActiveDeliveryWindows(
+      officeId: officeId,
+    );
     if (!mounted || result['success'] != true) return;
     final data = result['data'];
     if (data is! List) return;
@@ -75,9 +77,11 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
       if (meal.isNotEmpty) windows[meal] = row;
     }
     if (windows.isEmpty && _deliveryWindows.isNotEmpty) return;
-    setState(() => _deliveryWindows
-      ..clear()
-      ..addAll(windows));
+    setState(
+      () => _deliveryWindows
+        ..clear()
+        ..addAll(windows),
+    );
   }
 
   /// Some deployments scope the windows by office: retry once with a
@@ -106,7 +110,8 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
         _isLoading = false;
         _bookings = <FoodBooking>[];
         _requests.clear();
-        _error = result['error']?.toString() ??
+        _error =
+            result['error']?.toString() ??
             'Unable to load your food bookings. Please try again.';
       });
       return;
@@ -124,9 +129,9 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
         final id = b.id!;
         final res = await _foodService.fetchCancellationRequests(bookingId: id);
         final rows = res['success'] == true && res['data'] is List
-            ? (res['data'] as List)
-                .whereType<FoodCancellationRequest>()
-                .toList(growable: false)
+            ? (res['data'] as List).whereType<FoodCancellationRequest>().toList(
+                growable: false,
+              )
             : const <FoodCancellationRequest>[];
         return MapEntry<String, List<FoodCancellationRequest>>(id, rows);
       }),
@@ -328,13 +333,50 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     return item.quantity == null ? label : '$label × ${item.quantity}';
   }
 
+  /// Separate payer/payment state from the booking status so employees can
+  /// tell company-paid, free and employee-paid orders apart at a glance.
+  Widget? _paymentPill(FoodBooking booking) {
+    if (booking.isCancelled) return null;
+    if (booking.isCompanyPaid) {
+      return FxPill(
+        text: 'Paid by company',
+        color: FoodColors.green700,
+        background: FoodColors.green50,
+        icon: Icons.business_center_rounded,
+      );
+    }
+    if (booking.paymentCompleted) {
+      return FxPill(
+        text: 'Paid',
+        color: FoodColors.green700,
+        background: FoodColors.green50,
+        icon: Icons.check_circle_rounded,
+      );
+    }
+    if (booking.hasZeroTotal && booking.isConfirmed) {
+      return FxPill(
+        text: 'No payment due',
+        color: FoodColors.green700,
+        background: FoodColors.green50,
+        icon: Icons.check_circle_rounded,
+      );
+    }
+    if (booking.requiresPayment) {
+      return FxPill(
+        text: 'Payment required',
+        color: FoodColors.amber700,
+        background: FoodColors.amber100,
+        icon: Icons.lock_clock_rounded,
+      );
+    }
+    return null;
+  }
+
   Future<void> _openCancel(FoodBooking booking) async {
     final done = await showDialog<bool>(
       context: context,
-      builder: (_) => _CancelBookingDialog(
-        foodService: _foodService,
-        booking: booking,
-      ),
+      builder: (_) =>
+          _CancelBookingDialog(foodService: _foodService, booking: booking),
     );
     if (done == true && mounted) {
       FxSnackbar.showSuccess(
@@ -350,11 +392,29 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
   Future<void> _openPickup(FoodBooking booking) {
     return showDialog<void>(
       context: context,
-      builder: (_) => _FoodCollectionDialog(
-        foodService: _foodService,
-        booking: booking,
+      builder: (_) =>
+          _FoodCollectionDialog(foodService: _foodService, booking: booking),
+    );
+  }
+
+  /// Opens the employee payment flow for a pending booking. The list is
+  /// refreshed on return either way because the server owns payment and
+  /// booking state.
+  Future<void> _openPay(FoodBooking booking) async {
+    final result = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute(
+        builder: (_) =>
+            FoodPaymentScreen(booking: booking, foodService: _foodService),
       ),
     );
+    if (!mounted) return;
+
+    final succeeded =
+        result == true || (result is FoodPaymentResult && result.succeeded);
+    if (succeeded) {
+      FxSnackbar.showSuccess(context, 'Payment successful');
+    }
+    await _fetch();
   }
 
   @override
@@ -373,8 +433,10 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
                   if (Navigator.canPop(context)) ...[
                     IconButton(
                       tooltip: 'Back',
-                      icon: const Icon(Icons.arrow_back_rounded,
-                          color: FoodColors.slate700),
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: FoodColors.slate700,
+                      ),
                       onPressed: () => Navigator.pop(context),
                     ),
                     const SizedBox(width: 4),
@@ -538,8 +600,12 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     );
   }
 
-  Widget _meta(IconData icon, Color color, String text,
-      {Color textColor = FoodColors.slate600}) {
+  Widget _meta(
+    IconData icon,
+    Color color,
+    String text, {
+    Color textColor = FoodColors.slate600,
+  }) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -562,11 +628,14 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     final request = _latestRequest(booking.id);
     final hasPendingRequest =
         (request?.status ?? '').toUpperCase() == 'PENDING';
-    final canCancel = (booking.status == 'CONFIRMED' ||
+    final canCancel =
+        (booking.status == 'CONFIRMED' ||
             booking.status == 'PENDING_PAYMENT') &&
         !hasPendingRequest;
     final canPickup =
         booking.status == 'CONFIRMED' && booking.fulfillmentStatus == 'READY';
+    final canPay = booking.requiresPayment && (booking.id ?? '').isNotEmpty;
+    final paymentPill = _paymentPill(booking);
 
     final footer = <String>[
       if (total.isNotEmpty) 'Total ₹$total',
@@ -579,7 +648,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     final deliveryTiming = window == null
         ? null
         : 'Delivery ${foodClockLabel(window.windowStart)} – '
-            '${foodClockLabel(window.windowEnd)}';
+              '${foodClockLabel(window.windowEnd)}';
 
     return FxCard(
       key: Key('booking_card_$index'),
@@ -639,6 +708,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
                   color: _fulfillmentColor(booking.fulfillmentStatus),
                   background: _fulfillmentBackground(booking.fulfillmentStatus),
                 ),
+              if (paymentPill != null) paymentPill,
               if (boxCode.isNotEmpty)
                 FxPill(
                   text: 'Box $boxCode',
@@ -662,12 +732,22 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
             const SizedBox(height: 10),
             _cancellationStatus(request),
           ],
-          if (canCancel || canPickup) ...[
+          if (canPay || canCancel || canPickup) ...[
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
+                if (canPay)
+                  FoodOutlineButton(
+                    key: Key('pay_booking_${booking.id}'),
+                    label: total.isEmpty ? 'Pay now' : 'Pay ₹$total',
+                    icon: Icons.lock_rounded,
+                    borderColor: FoodColors.green200,
+                    foreground: FoodColors.green700,
+                    height: 34,
+                    onPressed: () => _openPay(booking),
+                  ),
                 if (canPickup)
                   FoodOutlineButton(
                     key: Key('pickup_booking_${booking.id}'),
@@ -704,17 +784,17 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     final color = pending
         ? FoodColors.amber700
         : approved
-            ? FoodColors.blue700
-            : rejected
-                ? FoodColors.rose700
-                : FoodColors.slate500;
+        ? FoodColors.blue700
+        : rejected
+        ? FoodColors.rose700
+        : FoodColors.slate500;
     final background = pending
         ? FoodColors.amber50
         : approved
-            ? FoodColors.blue50
-            : rejected
-                ? FoodColors.rose50
-                : FoodColors.slate100;
+        ? FoodColors.blue50
+        : rejected
+        ? FoodColors.rose50
+        : FoodColors.slate100;
     final label = pending
         ? 'Cancellation pending · awaiting vendor review'
         : 'Cancellation ${status.toLowerCase()}';
@@ -757,8 +837,11 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
               color: FxColors.surfaceContainerLow,
               borderRadius: BorderRadius.circular(28),
             ),
-            child: const Icon(Icons.receipt_long_rounded,
-                color: FxColors.outline, size: 40),
+            child: const Icon(
+              Icons.receipt_long_rounded,
+              color: FxColors.outline,
+              size: 40,
+            ),
           ),
           const SizedBox(height: 18),
           Text(_emptyMessage, style: FxText.headlineSm()),
@@ -782,17 +865,23 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline_rounded,
-                color: FxColors.error, size: 56),
+            const Icon(
+              Icons.error_outline_rounded,
+              color: FxColors.error,
+              size: 56,
+            ),
             const SizedBox(height: 12),
-            Text(error,
-                textAlign: TextAlign.center,
-                style: FxText.body(color: FxColors.error)),
+            Text(
+              error,
+              textAlign: TextAlign.center,
+              style: FxText.body(color: FxColors.error),
+            ),
             const SizedBox(height: 18),
             FxPrimaryButton(
-                label: 'Try again',
-                leadingIcon: Icons.refresh_rounded,
-                onPressed: onRetry),
+              label: 'Try again',
+              leadingIcon: Icons.refresh_rounded,
+              onPressed: onRetry,
+            ),
           ],
         ),
       ),
@@ -867,7 +956,8 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
     }
     setState(() {
       _isSubmitting = false;
-      _error = result['error']?.toString() ??
+      _error =
+          result['error']?.toString() ??
           'Unable to cancel your booking. Please try again.';
     });
   }
@@ -895,15 +985,16 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      _isConfirmed
-                          ? 'Request cancellation'
-                          : 'Cancel booking',
+                      _isConfirmed ? 'Request cancellation' : 'Cancel booking',
                       style: FxText.headlineSm(color: FoodColors.slate900),
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded,
-                        size: 18, color: FoodColors.slate400),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: FoodColors.slate400,
+                    ),
                     onPressed: _isSubmitting
                         ? null
                         : () => Navigator.pop(context, false),
@@ -916,102 +1007,121 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: FoodColors.slate50,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: FoodColors.slate100),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            [_dateLabel, meal]
-                                .where((s) => s.isNotEmpty)
-                                .join(' · '),
-                            style: FxText.titleSm(color: FoodColors.slate900),
-                          ),
-                          if (booking.items.isNotEmpty) ...[
-                            const SizedBox(height: 4),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: FoodColors.slate50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: FoodColors.slate100),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              booking.items
-                                  .map((it) =>
-                                      '${it.itemName ?? 'Item'} × ${it.quantity ?? 1}')
-                                  .join(' · '),
-                              style: FxText.bodySm(color: FoodColors.slate500),
+                              [
+                                _dateLabel,
+                                meal,
+                              ].where((s) => s.isNotEmpty).join(' · '),
+                              style: FxText.titleSm(color: FoodColors.slate900),
                             ),
+                            if (booking.items.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                booking.items
+                                    .map(
+                                      (it) =>
+                                          '${it.itemName ?? 'Item'} × ${it.quantity ?? 1}',
+                                    )
+                                    .join(' · '),
+                                style: FxText.bodySm(
+                                  color: FoodColors.slate500,
+                                ),
+                              ),
+                            ],
+                            if (total != null && total.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Total ₹$total',
+                                style: FxText.bodySm(
+                                  color: FoodColors.slate500,
+                                ),
+                              ),
+                            ],
                           ],
-                          if (total != null && total.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text('Total ₹$total',
-                                style: FxText.bodySm(color: FoodColors.slate500)),
-                          ],
-                        ],
+                        ),
                       ),
-                    ),
-                    if (_isConfirmed) ...[
-                      const SizedBox(height: 14),
-                      FxTextField(
-                        key: const Key('cancel_reason_field'),
-                        controller: _reasonController,
-                        label: 'Reason for cancellation',
-                        hint: 'e.g. I will be out of office',
-                        maxLines: 3,
-                        maxLength: 500,
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'At least 3 characters. The food vendor reviews your '
-                        'request before the meal is cancelled.',
-                        style: FxText.bodySm(color: FoodColors.slate400),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: FoodColors.amber50,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: FoodColors.amber100),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.info_outline_rounded,
-                              size: 16, color: FoodColors.amber600),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _isConfirmed
-                                  ? 'Your request will be sent to the vendor '
-                                      'for review. The meal is cancelled only '
-                                      'after approval.'
-                                  : 'This booking has no payment yet and will '
-                                      'be cancelled immediately.',
-                              style: FxText.bodySm(color: FoodColors.amber800),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_error != null) ...[
+                      if (_isConfirmed) ...[
+                        const SizedBox(height: 14),
+                        FxTextField(
+                          key: const Key('cancel_reason_field'),
+                          controller: _reasonController,
+                          label: 'Reason for cancellation',
+                          hint: 'e.g. I will be out of office',
+                          maxLines: 3,
+                          maxLength: 500,
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'At least 3 characters. The food vendor reviews your '
+                          'request before the meal is cancelled.',
+                          style: FxText.bodySm(color: FoodColors.slate400),
+                        ),
+                      ],
                       const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        key: const Key('cancel_error'),
-                        style: FxText.bodySm(color: FoodColors.rose600),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: FoodColors.amber50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: FoodColors.amber100),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.info_outline_rounded,
+                              size: 16,
+                              color: FoodColors.amber600,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _isConfirmed
+                                    ? 'Your request will be sent to the vendor '
+                                          'for review. The meal is cancelled only '
+                                          'after approval.'
+                                    : booking.isCompanyPaid ||
+                                          booking.hasZeroTotal
+                                    ? 'This booking will be cancelled '
+                                          'immediately.'
+                                    : 'This booking will be cancelled. If you '
+                                          'already paid, contact your food '
+                                          'vendor about a refund.',
+                                style: FxText.bodySm(
+                                  color: FoodColors.amber800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          _error!,
+                          key: const Key('cancel_error'),
+                          style: FxText.bodySm(color: FoodColors.rose600),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
             ),
             const Divider(height: 1, color: FoodColors.slate100),
             Padding(
@@ -1054,8 +1164,8 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
                         _isSubmitting
                             ? 'Submitting…'
                             : (_isConfirmed
-                                ? 'Request cancellation'
-                                : 'Cancel booking'),
+                                  ? 'Request cancellation'
+                                  : 'Cancel booking'),
                       ),
                     ),
                   ),
@@ -1108,8 +1218,10 @@ class _FoodCollectionDialogState extends State<_FoodCollectionDialog> {
 
     final results = await Future.wait([
       id.isEmpty
-          ? Future<Map<String, dynamic>>.value(
-              {'success': false, 'error': 'Booking not found.'})
+          ? Future<Map<String, dynamic>>.value({
+              'success': false,
+              'error': 'Booking not found.',
+            })
           : widget.foodService.fetchCollection(bookingId: id),
       widget.foodService.fetchActiveDeliveryWindows(),
     ]);
@@ -1124,7 +1236,8 @@ class _FoodCollectionDialogState extends State<_FoodCollectionDialog> {
         collectionResult['data'] is FoodCollection) {
       collection = collectionResult['data'] as FoodCollection;
     } else {
-      error = collectionResult['error']?.toString() ??
+      error =
+          collectionResult['error']?.toString() ??
           'Unable to load pickup details. Please try again.';
     }
 
@@ -1235,9 +1348,10 @@ class _FoodCollectionDialogState extends State<_FoodCollectionDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Pickup your meal',
-                            style:
-                                FxText.headlineSm(color: FoodColors.slate900)),
+                        Text(
+                          'Pickup your meal',
+                          style: FxText.headlineSm(color: FoodColors.slate900),
+                        ),
                         const SizedBox(height: 2),
                         Text(
                           [
@@ -1251,8 +1365,11 @@ class _FoodCollectionDialogState extends State<_FoodCollectionDialog> {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded,
-                        size: 18, color: FoodColors.slate400),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: FoodColors.slate400,
+                    ),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -1276,8 +1393,10 @@ class _FoodCollectionDialogState extends State<_FoodCollectionDialog> {
                             colors: [FoodColors.indigo50, FoodColors.blue50],
                           ),
                           borderRadius: BorderRadius.circular(16),
-                          border:
-                              Border.all(color: FoodColors.indigo300, width: 2),
+                          border: Border.all(
+                            color: FoodColors.indigo300,
+                            width: 2,
+                          ),
                         ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1307,14 +1426,15 @@ class _FoodCollectionDialogState extends State<_FoodCollectionDialog> {
                                       Text(
                                         'Your box code:',
                                         style: FxText.titleSm(
-                                            color: FoodColors.indigo900),
+                                          color: FoodColors.indigo900,
+                                        ),
                                       ),
                                       Text(
                                         boxCode,
                                         key: const Key('collection_box_code'),
                                         style: FxText.headlineLg(
-                                                color: FoodColors.indigo900)
-                                            .copyWith(letterSpacing: 4),
+                                          color: FoodColors.indigo900,
+                                        ).copyWith(letterSpacing: 4),
                                       ),
                                     ],
                                   ),
@@ -1323,7 +1443,8 @@ class _FoodCollectionDialogState extends State<_FoodCollectionDialog> {
                                     'Find your meal box by this code at the '
                                     'delivery desk',
                                     style: FxText.bodySm(
-                                        color: FoodColors.indigo800),
+                                      color: FoodColors.indigo800,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -1347,20 +1468,25 @@ class _FoodCollectionDialogState extends State<_FoodCollectionDialog> {
                           children: [
                             Row(
                               children: [
-                                const Icon(Icons.local_shipping_rounded,
-                                    size: 16, color: FoodColors.sky600),
+                                const Icon(
+                                  Icons.local_shipping_rounded,
+                                  size: 16,
+                                  color: FoodColors.sky600,
+                                ),
                                 const SizedBox(width: 6),
-                                Text('DELIVERY WINDOW',
-                                    style: FxText.labelSm(
-                                        color: FoodColors.sky700)),
+                                Text(
+                                  'DELIVERY WINDOW',
+                                  style: FxText.labelSm(
+                                    color: FoodColors.sky700,
+                                  ),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 4),
                             Text(
                               '${_fmtClock(window.windowStart)} – '
                               '${_fmtClock(window.windowEnd)}',
-                              style:
-                                  FxText.title(color: FoodColors.slate900),
+                              style: FxText.title(color: FoodColors.slate900),
                             ),
                             const SizedBox(height: 4),
                             Text(
@@ -1405,12 +1531,18 @@ class _FoodCollectionDialogState extends State<_FoodCollectionDialog> {
                           children: [
                             Row(
                               children: [
-                                const Icon(Icons.schedule_rounded,
-                                    size: 16, color: FoodColors.blue600),
+                                const Icon(
+                                  Icons.schedule_rounded,
+                                  size: 16,
+                                  color: FoodColors.blue600,
+                                ),
                                 const SizedBox(width: 6),
-                                Text('PICKUP STATUS',
-                                    style: FxText.labelSm(
-                                        color: FoodColors.blue700)),
+                                Text(
+                                  'PICKUP STATUS',
+                                  style: FxText.labelSm(
+                                    color: FoodColors.blue700,
+                                  ),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 6),

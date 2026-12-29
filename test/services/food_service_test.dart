@@ -7,6 +7,7 @@ import 'package:employee_flutter/models/food_cancellation_request_model.dart';
 import 'package:employee_flutter/models/food_collection_model.dart';
 import 'package:employee_flutter/models/food_config_model.dart';
 import 'package:employee_flutter/models/food_menu_model.dart';
+import 'package:employee_flutter/models/food_payment_model.dart';
 import 'package:employee_flutter/models/food_session_model.dart';
 import 'package:employee_flutter/services/food_api_service.dart';
 import 'package:employee_flutter/services/food_service.dart';
@@ -45,10 +46,13 @@ class _QueueAdapter implements HttpClientAdapter {
     final bytes = requestStream == null
         ? <int>[]
         : await requestStream.fold<List<int>>(
-            <int>[], (previous, chunk) => previous..addAll(chunk));
+            <int>[],
+            (previous, chunk) => previous..addAll(chunk),
+          );
     capturedBodies.add(bytes.isEmpty ? null : utf8.decode(bytes));
-    final index =
-        callCount < _responses.length ? callCount : _responses.length - 1;
+    final index = callCount < _responses.length
+        ? callCount
+        : _responses.length - 1;
     final spec = _responses[index];
     callCount++;
     return ResponseBody.fromString(
@@ -65,8 +69,7 @@ class _QueueAdapter implements HttpClientAdapter {
 }
 
 FoodService _serviceWith(_QueueAdapter adapter) {
-  final foodApiService = FoodApiService()
-    ..dio.httpClientAdapter = adapter;
+  final foodApiService = FoodApiService()..dio.httpClientAdapter = adapter;
   return FoodService(apiService: foodApiService);
 }
 
@@ -97,44 +100,47 @@ void main() {
     expect(session.raw['undocumented_field'], 'kept');
   });
 
-  test('fetchPublishedMenus parses a bare array with string ids and prices',
-      () async {
-    final adapter = _QueueAdapter([
-      _ResponseSpec(<dynamic>[
-        <String, dynamic>{
-          'id': 'pub_1',
-          'menu_id': 'menu_1',
-          'vendor_id': 'vend_1',
-          'service_date': '2026-12-20',
-          'meal_type': 'LUNCH',
-          'food_type': 'BOTH',
-          'status': 'PUBLISHED',
-          'items': <dynamic>[
-            <String, dynamic>{
-              'id': 'pit_1',
-              'menu_item_id': 'mi_1',
-              'item_name': 'Masala Dosa',
-              'price': '25.50',
-              'is_available': true,
-              'dietary_type': 'VEG',
-              'sort_order': 1,
-            },
-          ],
-        },
-      ]),
-    ]);
+  test(
+    'fetchPublishedMenus parses a bare array with string ids and prices',
+    () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<dynamic>[
+          <String, dynamic>{
+            'id': 'pub_1',
+            'menu_id': 'menu_1',
+            'vendor_id': 'vend_1',
+            'service_date': '2026-12-20',
+            'meal_type': 'LUNCH',
+            'food_type': 'BOTH',
+            'status': 'PUBLISHED',
+            'items': <dynamic>[
+              <String, dynamic>{
+                'id': 'pit_1',
+                'menu_item_id': 'mi_1',
+                'item_name': 'Masala Dosa',
+                'price': '25.50',
+                'is_available': true,
+                'dietary_type': 'VEG',
+                'sort_order': 1,
+              },
+            ],
+          },
+        ]),
+      ]);
 
-    final result =
-        await _serviceWith(adapter).fetchPublishedMenus(serviceDate: '2026-12-20');
+      final result = await _serviceWith(
+        adapter,
+      ).fetchPublishedMenus(serviceDate: '2026-12-20');
 
-    expect(result['success'], isTrue);
-    expect(adapter.capturedUris.single, contains('service_date=2026-12-20'));
-    final menus = result['data'] as List<MenuPublication>;
-    expect(menus, hasLength(1));
-    expect(menus.first.id, 'pub_1');
-    expect(menus.first.items.single.price, '25.50');
-    expect(menus.first.items.single.itemName, 'Masala Dosa');
-  });
+      expect(result['success'], isTrue);
+      expect(adapter.capturedUris.single, contains('service_date=2026-12-20'));
+      final menus = result['data'] as List<MenuPublication>;
+      expect(menus, hasLength(1));
+      expect(menus.first.id, 'pub_1');
+      expect(menus.first.items.single.price, '25.50');
+      expect(menus.first.items.single.itemName, 'Masala Dosa');
+    },
+  );
 
   test('fetchMenuAvailability sends required dates and parses rows', () async {
     final adapter = _QueueAdapter([
@@ -153,10 +159,9 @@ void main() {
       ]),
     ]);
 
-    final result = await _serviceWith(adapter).fetchMenuAvailability(
-      dateFrom: '2026-12-20',
-      dateTo: '2026-12-26',
-    );
+    final result = await _serviceWith(
+      adapter,
+    ).fetchMenuAvailability(dateFrom: '2026-12-20', dateTo: '2026-12-26');
 
     expect(result['success'], isTrue);
     expect(adapter.capturedUris.single, contains('date_from=2026-12-20'));
@@ -167,60 +172,63 @@ void main() {
     expect(rows.first.mealType, 'BREAKFAST');
   });
 
-  test('fetchBookings parses a bare array and forwards the status filter',
-      () async {
-    final adapter = _QueueAdapter([
-      _ResponseSpec(<dynamic>[
-        <String, dynamic>{
-          'id': 'bk_1',
-          'publication_id': 'pub_1',
-          'service_date': '2026-12-20',
-          'meal_type': 'LUNCH',
-          'food_type': 'BOTH',
-          'status': 'CONFIRMED',
-          'fulfillment_status': 'NEW',
-          'payer_type': 'COMPANY',
-          'total_amount': '51.00',
-          'box_code': 'AB12',
-          'items': <dynamic>[
-            <String, dynamic>{
-              'id': 'bi_1',
-              'publication_item_id': 'pit_1',
-              'item_name': 'Masala Dosa',
-              'unit_price': '25.50',
-              'quantity': 2,
-              'line_total': '51.00',
-            },
-          ],
-        },
-      ]),
-    ]);
+  test(
+    'fetchBookings parses a bare array and forwards the status filter',
+    () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<dynamic>[
+          <String, dynamic>{
+            'id': 'bk_1',
+            'publication_id': 'pub_1',
+            'service_date': '2026-12-20',
+            'meal_type': 'LUNCH',
+            'food_type': 'BOTH',
+            'status': 'CONFIRMED',
+            'fulfillment_status': 'NEW',
+            'payer_type': 'COMPANY',
+            'total_amount': '51.00',
+            'box_code': 'AB12',
+            'items': <dynamic>[
+              <String, dynamic>{
+                'id': 'bi_1',
+                'publication_item_id': 'pit_1',
+                'item_name': 'Masala Dosa',
+                'unit_price': '25.50',
+                'quantity': 2,
+                'line_total': '51.00',
+              },
+            ],
+          },
+        ]),
+      ]);
 
-    final result = await _serviceWith(adapter)
-        .fetchBookings(serviceDate: '2026-12-20', status: 'CONFIRMED');
+      final result = await _serviceWith(
+        adapter,
+      ).fetchBookings(serviceDate: '2026-12-20', status: 'CONFIRMED');
 
-    expect(result['success'], isTrue);
-    expect(adapter.capturedUris.single, contains('status=CONFIRMED'));
-    expect(adapter.capturedUris.single, contains('service_date=2026-12-20'));
-    final bookings = result['data'] as List<FoodBooking>;
-    expect(bookings, hasLength(1));
-    expect(bookings.first.status, 'CONFIRMED');
-    expect(bookings.first.totalAmount, '51.00');
-    expect(bookings.first.items.single.quantity, 2);
-  });
+      expect(result['success'], isTrue);
+      expect(adapter.capturedUris.single, contains('status=CONFIRMED'));
+      expect(adapter.capturedUris.single, contains('service_date=2026-12-20'));
+      final bookings = result['data'] as List<FoodBooking>;
+      expect(bookings, hasLength(1));
+      expect(bookings.first.status, 'CONFIRMED');
+      expect(bookings.first.totalAmount, '51.00');
+      expect(bookings.first.items.single.quantity, 2);
+    },
+  );
 
-  test('fetchBookings rejects a status outside the spec enum without a call',
-      () async {
-    final adapter = _QueueAdapter([
-      _ResponseSpec(<dynamic>[]),
-    ]);
+  test(
+    'fetchBookings rejects a status outside the spec enum without a call',
+    () async {
+      final adapter = _QueueAdapter([_ResponseSpec(<dynamic>[])]);
 
-    final result = await _serviceWith(adapter).fetchBookings(status: 'BOGUS');
+      final result = await _serviceWith(adapter).fetchBookings(status: 'BOGUS');
 
-    expect(result['success'], isFalse);
-    expect(result['error'], isA<String>());
-    expect(adapter.callCount, 0);
-  });
+      expect(result['success'], isFalse);
+      expect(result['error'], isA<String>());
+      expect(adapter.callCount, 0);
+    },
+  );
 
   test('fetchActiveDeliveryWindows keeps omitted fields null', () async {
     final adapter = _QueueAdapter([
@@ -244,9 +252,7 @@ void main() {
   });
 
   test('empty bare arrays yield success with an empty list', () async {
-    final adapter = _QueueAdapter([
-      _ResponseSpec(<dynamic>[]),
-    ]);
+    final adapter = _QueueAdapter([_ResponseSpec(<dynamic>[])]);
 
     final result = await _serviceWith(adapter).fetchBookings();
 
@@ -266,27 +272,30 @@ void main() {
     expect((result['error'] as String).isNotEmpty, isTrue);
   });
 
-  test('maps FastAPI 422 responses to a non-empty user-facing message',
-      () async {
-    final adapter = _QueueAdapter([
-      _ResponseSpec(<String, dynamic>{
-        'detail': [
-          {
-            'loc': ['query', 'service_date'],
-            'msg': 'field required',
-            'type': 'missing',
-          },
-        ],
-      }, statusCode: 422),
-    ]);
+  test(
+    'maps FastAPI 422 responses to a non-empty user-facing message',
+    () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<String, dynamic>{
+          'detail': [
+            {
+              'loc': ['query', 'service_date'],
+              'msg': 'field required',
+              'type': 'missing',
+            },
+          ],
+        }, statusCode: 422),
+      ]);
 
-    final result = await _serviceWith(adapter)
-        .fetchPublishedMenus(serviceDate: '2026-12-20');
+      final result = await _serviceWith(
+        adapter,
+      ).fetchPublishedMenus(serviceDate: '2026-12-20');
 
-    expect(result['success'], isFalse);
-    expect(result['error'], contains('service_date'));
-    expect(result['error'], contains('field required'));
-  });
+      expect(result['success'], isFalse);
+      expect(result['error'], contains('service_date'));
+      expect(result['error'], contains('field required'));
+    },
+  );
 
   group('createBooking', () {
     const bookingOutBody = <String, dynamic>{
@@ -313,42 +322,45 @@ void main() {
       ],
     };
 
-    test('delegates one POST per call with publication id and quantities',
-        () async {
-      final adapter = _QueueAdapter([
-        _ResponseSpec(bookingOutBody, statusCode: 201),
-      ]);
+    test(
+      'delegates one POST per call with publication id and quantities',
+      () async {
+        final adapter = _QueueAdapter([
+          _ResponseSpec(bookingOutBody, statusCode: 201),
+        ]);
 
-      final result = await _serviceWith(adapter).createBooking(
-        publicationId: 'pub_9',
-        itemQuantities: {'pit_9': 3, 'pit_10': 1},
-      );
+        final result = await _serviceWith(adapter).createBooking(
+          publicationId: 'pub_9',
+          itemQuantities: {'pit_9': 3, 'pit_10': 1},
+        );
 
-      expect(result['success'], isTrue);
-      expect(adapter.callCount, 1);
-      expect(adapter.capturedMethods.single, 'POST');
-      expect(adapter.capturedUris.single, contains('/api/v1/bookings'));
-      final body =
-          jsonDecode(adapter.capturedBodies.single!) as Map<String, dynamic>;
-      expect(body['publication_id'], 'pub_9');
-      expect(body['items'], hasLength(2));
-      expect(body['items'][0], {
-        'publication_item_id': 'pit_9',
-        'quantity': 3,
-      });
-      expect(body.keys,
-          isNot(contains(anyOf('price', 'total_amount', 'service_date'))));
-    });
+        expect(result['success'], isTrue);
+        expect(adapter.callCount, 1);
+        expect(adapter.capturedMethods.single, 'POST');
+        expect(adapter.capturedUris.single, contains('/api/v1/bookings'));
+        final body =
+            jsonDecode(adapter.capturedBodies.single!) as Map<String, dynamic>;
+        expect(body['publication_id'], 'pub_9');
+        expect(body['items'], hasLength(2));
+        expect(body['items'][0], {
+          'publication_item_id': 'pit_9',
+          'quantity': 3,
+        });
+        expect(
+          body.keys,
+          isNot(contains(anyOf('price', 'total_amount', 'service_date'))),
+        );
+      },
+    );
 
     test('returns the parsed FoodBooking response', () async {
       final adapter = _QueueAdapter([
         _ResponseSpec(bookingOutBody, statusCode: 201),
       ]);
 
-      final result = await _serviceWith(adapter).createBooking(
-        publicationId: 'pub_9',
-        itemQuantities: {'pit_9': 3},
-      );
+      final result = await _serviceWith(
+        adapter,
+      ).createBooking(publicationId: 'pub_9', itemQuantities: {'pit_9': 3});
 
       expect(result['success'], isTrue);
       final booking = result['data'] as FoodBooking;
@@ -375,8 +387,7 @@ void main() {
       expect(body['beneficiary_employee_id'], 'EMP002');
     });
 
-    test('omits a blank beneficiary without changing normal booking',
-        () async {
+    test('omits a blank beneficiary without changing normal booking', () async {
       final adapter = _QueueAdapter([
         _ResponseSpec(bookingOutBody, statusCode: 201),
       ]);
@@ -416,7 +427,12 @@ void main() {
         itemQuantities: {'pit_9': 101},
       );
 
-      for (final result in [emptyItems, blankPublication, zeroQuantity, overQuantity]) {
+      for (final result in [
+        emptyItems,
+        blankPublication,
+        zeroQuantity,
+        overQuantity,
+      ]) {
         expect(result['success'], isFalse);
         expect(result['error'], isA<String>());
         expect((result['error'] as String).isNotEmpty, isTrue);
@@ -437,26 +453,24 @@ void main() {
         }, statusCode: 422),
       ]);
 
-      final result = await _serviceWith(adapter).createBooking(
-        publicationId: 'pub_9',
-        itemQuantities: {'pit_9': 3},
-      );
+      final result = await _serviceWith(
+        adapter,
+      ).createBooking(publicationId: 'pub_9', itemQuantities: {'pit_9': 3});
 
       expect(result['success'], isFalse);
       expect(result['error'], contains('Publication is not open for booking'));
     });
 
-    test('propagates a 401 auth error without touching the session',
-        () async {
+    test('propagates a 401 auth error without touching the session', () async {
       final adapter = _QueueAdapter([
-        _ResponseSpec(<String, dynamic>{'detail': 'unauthorized'},
-            statusCode: 401),
+        _ResponseSpec(<String, dynamic>{
+          'detail': 'unauthorized',
+        }, statusCode: 401),
       ]);
 
-      final result = await _serviceWith(adapter).createBooking(
-        publicationId: 'pub_9',
-        itemQuantities: {'pit_9': 3},
-      );
+      final result = await _serviceWith(
+        adapter,
+      ).createBooking(publicationId: 'pub_9', itemQuantities: {'pit_9': 3});
 
       expect(result['success'], isFalse);
       expect(result['error'], contains('log in again'));
@@ -479,72 +493,73 @@ void main() {
       'reviewed_at': null,
     };
 
-    test('cancelBooking POSTs direct cancel and parses the cancelled booking',
-        () async {
-      final adapter = _QueueAdapter([
-        _ResponseSpec(<String, dynamic>{
-          'id': 'bk_1',
-          'status': 'CANCELLED',
-          'total_amount': '51.00',
-        }),
-      ]);
+    test(
+      'cancelBooking POSTs direct cancel and parses the cancelled booking',
+      () async {
+        final adapter = _QueueAdapter([
+          _ResponseSpec(<String, dynamic>{
+            'id': 'bk_1',
+            'status': 'CANCELLED',
+            'total_amount': '51.00',
+          }),
+        ]);
 
-      final result =
-          await _serviceWith(adapter).cancelBooking(bookingId: 'bk_1');
+        final result = await _serviceWith(
+          adapter,
+        ).cancelBooking(bookingId: 'bk_1');
 
-      expect(result['success'], isTrue);
-      final booking = result['data'] as FoodBooking;
-      expect(booking.status, 'CANCELLED');
-      expect(adapter.capturedMethods.single, 'POST');
-      expect(adapter.capturedUris.single,
-          endsWith('/api/v1/bookings/bk_1/cancel'));
-    });
+        expect(result['success'], isTrue);
+        final booking = result['data'] as FoodBooking;
+        expect(booking.status, 'CANCELLED');
+        expect(adapter.capturedMethods.single, 'POST');
+        expect(
+          adapter.capturedUris.single,
+          endsWith('/api/v1/bookings/bk_1/cancel'),
+        );
+      },
+    );
 
     test('cancelBooking rejects a blank id without a network call', () async {
-      final adapter = _QueueAdapter([
-        _ResponseSpec(<dynamic>[]),
-      ]);
-      final result =
-          await _serviceWith(adapter).cancelBooking(bookingId: '  ');
+      final adapter = _QueueAdapter([_ResponseSpec(<dynamic>[])]);
+      final result = await _serviceWith(adapter).cancelBooking(bookingId: '  ');
       expect(result['success'], isFalse);
       expect(result['error'], isA<String>());
       expect(adapter.callCount, 0);
     });
 
-    test('requestCancellation validates reason and sends Idempotency-Key',
-        () async {
-      final adapter = _QueueAdapter([
-        _ResponseSpec(requestBody),
-      ]);
+    test(
+      'requestCancellation validates reason and sends Idempotency-Key',
+      () async {
+        final adapter = _QueueAdapter([_ResponseSpec(requestBody)]);
 
-      final shortReason = await _serviceWith(adapter).requestCancellation(
-        bookingId: 'bk_1',
-        reason: ' x ',
-      );
-      expect(shortReason['success'], isFalse);
-      expect(adapter.callCount, 0);
+        final shortReason = await _serviceWith(
+          adapter,
+        ).requestCancellation(bookingId: 'bk_1', reason: ' x ');
+        expect(shortReason['success'], isFalse);
+        expect(adapter.callCount, 0);
 
-      final result = await _serviceWith(adapter).requestCancellation(
-        bookingId: 'bk_1',
-        reason: 'Out of office',
-      );
-      expect(result['success'], isTrue);
-      final request = result['data'] as FoodCancellationRequest;
-      expect(request.status, 'PENDING');
-      expect(adapter.capturedMethods.single, 'POST');
-      expect(adapter.capturedUris.single,
-          endsWith('/api/v1/bookings/bk_1/cancellation-requests'));
-      expect(jsonDecode(adapter.capturedBodies.single!),
-          {'reason': 'Out of office'});
-      final key = adapter.capturedHeaders.single['Idempotency-Key'];
-      expect(key, isNotNull);
-      expect(key, startsWith('cancel-bk_1-'));
-    });
+        final result = await _serviceWith(
+          adapter,
+        ).requestCancellation(bookingId: 'bk_1', reason: 'Out of office');
+        expect(result['success'], isTrue);
+        final request = result['data'] as FoodCancellationRequest;
+        expect(request.status, 'PENDING');
+        expect(adapter.capturedMethods.single, 'POST');
+        expect(
+          adapter.capturedUris.single,
+          endsWith('/api/v1/bookings/bk_1/cancellation-requests'),
+        );
+        expect(jsonDecode(adapter.capturedBodies.single!), {
+          'reason': 'Out of office',
+        });
+        final key = adapter.capturedHeaders.single['Idempotency-Key'];
+        expect(key, isNotNull);
+        expect(key, startsWith('cancel-bk_1-'));
+      },
+    );
 
     test('requestCancellation forwards an explicit Idempotency-Key', () async {
-      final adapter = _QueueAdapter([
-        _ResponseSpec(requestBody),
-      ]);
+      final adapter = _QueueAdapter([_ResponseSpec(requestBody)]);
       await _serviceWith(adapter).requestCancellation(
         bookingId: 'bk_1',
         reason: 'Out of office',
@@ -553,29 +568,155 @@ void main() {
       expect(adapter.capturedHeaders.single['Idempotency-Key'], 'my-key');
     });
 
-    test('fetchCancellationRequests and fetchCollection parse responses',
-        () async {
+    test(
+      'fetchCancellationRequests and fetchCollection parse responses',
+      () async {
+        final adapter = _QueueAdapter([
+          _ResponseSpec(<dynamic>[requestBody]),
+          _ResponseSpec(<String, dynamic>{
+            'booking_id': 'bk_1',
+            'status': 'COLLECTED',
+            'collected_at': '2026-12-20T12:40:00Z',
+          }),
+        ]);
+
+        final requests = await _serviceWith(
+          adapter,
+        ).fetchCancellationRequests(bookingId: 'bk_1');
+        expect(requests['success'], isTrue);
+        final rows = requests['data'] as List<FoodCancellationRequest>;
+        expect(rows.single.status, 'PENDING');
+
+        final collection = await _serviceWith(
+          adapter,
+        ).fetchCollection(bookingId: 'bk_1');
+        expect(collection['success'], isTrue);
+        final details = collection['data'] as FoodCollection;
+        expect(details.status, 'COLLECTED');
+        expect(details.collectedAt, '2026-12-20T12:40:00Z');
+      },
+    );
+  });
+
+  group('payments', () {
+    test(
+      'createPayment rejects an invalid phone without a network call',
+      () async {
+        final adapter = _QueueAdapter([_ResponseSpec(<String, dynamic>{})]);
+
+        final result = await _serviceWith(
+          adapter,
+        ).createPayment(bookingId: 'bk_1', customerPhone: '12345');
+
+        expect(result['success'], isFalse);
+        expect(result['error'], contains('valid 10-digit'));
+        expect(adapter.callCount, 0);
+      },
+    );
+
+    test(
+      'createPayment normalizes the phone and sends Idempotency-Key',
+      () async {
+        final adapter = _QueueAdapter([
+          _ResponseSpec(<String, dynamic>{
+            'id': 'pay_1',
+            'booking_id': 'bk_1',
+            'payment_session_id': 'session_1',
+            'checkout_environment': 'SANDBOX',
+            'amount': '240.00',
+            'currency': 'INR',
+            'status': 'PENDING',
+          }),
+        ]);
+
+        final result = await _serviceWith(adapter).createPayment(
+          bookingId: 'bk_1',
+          customerPhone: '+91 98765 43210',
+          idempotencyKey: 'idem-key-123',
+        );
+
+        expect(result['success'], isTrue);
+        final payment = result['data'] as FoodPayment;
+        expect(payment.id, 'pay_1');
+        expect(payment.paymentSessionId, 'session_1');
+        expect(adapter.capturedMethods.single, 'POST');
+        expect(
+          adapter.capturedUris.single,
+          endsWith('/api/v1/bookings/bk_1/payments'),
+        );
+        expect(jsonDecode(adapter.capturedBodies.single!), {
+          'customer_phone': '9876543210',
+        });
+        expect(
+          adapter.capturedHeaders.single['Idempotency-Key'],
+          'idem-key-123',
+        );
+      },
+    );
+
+    test('createPayment returns the MealFleet error code', () async {
       final adapter = _QueueAdapter([
-        _ResponseSpec(<dynamic>[requestBody]),
         _ResponseSpec(<String, dynamic>{
+          'detail': {
+            'code': 'FOOD_COMPANY_PAID_BOOKING',
+            'message': 'Company paid',
+          },
+        }, statusCode: 409),
+      ]);
+
+      final result = await _serviceWith(
+        adapter,
+      ).createPayment(bookingId: 'bk_1', customerPhone: '9876543210');
+
+      expect(result['success'], isFalse);
+      expect(result['code'], 'FOOD_COMPANY_PAID_BOOKING');
+    });
+
+    test('reconcilePayment POSTs to the reconcile endpoint', () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<String, dynamic>{
+          'id': 'pay_1',
           'booking_id': 'bk_1',
-          'status': 'COLLECTED',
-          'collected_at': '2026-12-20T12:40:00Z',
+          'status': 'SUCCEEDED',
+          'amount': '240.00',
+          'currency': 'INR',
         }),
       ]);
 
-      final requests =
-          await _serviceWith(adapter).fetchCancellationRequests(bookingId: 'bk_1');
-      expect(requests['success'], isTrue);
-      final rows = requests['data'] as List<FoodCancellationRequest>;
-      expect(rows.single.status, 'PENDING');
+      final result = await _serviceWith(
+        adapter,
+      ).reconcilePayment(paymentId: 'pay_1');
 
-      final collection =
-          await _serviceWith(adapter).fetchCollection(bookingId: 'bk_1');
-      expect(collection['success'], isTrue);
-      final details = collection['data'] as FoodCollection;
-      expect(details.status, 'COLLECTED');
-      expect(details.collectedAt, '2026-12-20T12:40:00Z');
+      expect(result['success'], isTrue);
+      final payment = result['data'] as FoodPayment;
+      expect(payment.status, 'SUCCEEDED');
+      expect(adapter.capturedMethods.single, 'POST');
+      expect(
+        adapter.capturedUris.single,
+        endsWith('/api/v1/payments/pay_1/reconcile'),
+      );
+    });
+
+    test('fetchBooking parses payer type and latest status', () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<String, dynamic>{
+          'id': 'bk_1',
+          'status': 'CONFIRMED',
+          'payer_type': 'EMPLOYEE',
+          'total_amount': '240.00',
+        }),
+      ]);
+
+      final result = await _serviceWith(
+        adapter,
+      ).fetchBooking(bookingId: 'bk_1');
+
+      expect(result['success'], isTrue);
+      final booking = result['data'] as FoodBooking;
+      expect(booking.isConfirmed, isTrue);
+      expect(booking.isEmployeePaid, isTrue);
+      expect(adapter.capturedMethods.single, 'GET');
+      expect(adapter.capturedUris.single, endsWith('/api/v1/bookings/bk_1'));
     });
   });
 }

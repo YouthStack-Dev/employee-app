@@ -72,13 +72,52 @@ class FoodBooking {
       boxCode: json['box_code']?.toString(),
       items: rawItems is List
           ? rawItems
-              .whereType<Map>()
-              .map((item) =>
-                  FoodBookingItem.fromJson(Map<String, dynamic>.from(item)))
-              .toList()
+                .whereType<Map>()
+                .map(
+                  (item) =>
+                      FoodBookingItem.fromJson(Map<String, dynamic>.from(item)),
+                )
+                .toList()
           : const <FoodBookingItem>[],
     );
   }
+
+  /// Payment/ownership state derived from the server's booking fields.
+  ///
+  /// The backend sets `payer_type` to `COMPANY` for COMPANY_POSTPAID tenants
+  /// and `EMPLOYEE` for EMPLOYEE_PREPAID bookings (and zero-total bookings).
+  /// The app must never guess a tenant's payment mode from its own defaults.
+  String get _normalizedStatus => (status ?? '').trim().toUpperCase();
+
+  String get _normalizedPayerType => (payerType ?? '').trim().toUpperCase();
+
+  bool get isPendingPayment => _normalizedStatus == 'PENDING_PAYMENT';
+
+  bool get isConfirmed => _normalizedStatus == 'CONFIRMED';
+
+  bool get isCancelled => _normalizedStatus == 'CANCELLED';
+
+  bool get isCompanyPaid => _normalizedPayerType == 'COMPANY';
+
+  bool get isEmployeePaid => _normalizedPayerType == 'EMPLOYEE';
+
+  /// True only when the server sent an explicit zero amount. A missing amount
+  /// is treated as unknown, not as free.
+  bool get hasZeroTotal {
+    final raw = (totalAmount ?? '').trim();
+    if (raw.isEmpty) return false;
+    return double.tryParse(raw) == 0;
+  }
+
+  /// Whether the employee still has to complete payment in the app.
+  bool get requiresPayment =>
+      isPendingPayment && !isCompanyPaid && !hasZeroTotal;
+
+  /// Employee-prepaid booking that has already been paid and confirmed.
+  bool get paymentCompleted => isConfirmed && isEmployeePaid && !hasZeroTotal;
+
+  /// Company-paid or free bookings never need an employee payment.
+  bool get noPaymentRequired => isCompanyPaid || hasZeroTotal;
 
   FoodBooking copyWith({
     String? id,
@@ -107,7 +146,8 @@ class FoodBooking {
       publicationId: publicationId ?? this.publicationId,
       vendorId: vendorId ?? this.vendorId,
       bookedByEmployeeId: bookedByEmployeeId ?? this.bookedByEmployeeId,
-      beneficiaryEmployeeId: beneficiaryEmployeeId ?? this.beneficiaryEmployeeId,
+      beneficiaryEmployeeId:
+          beneficiaryEmployeeId ?? this.beneficiaryEmployeeId,
       officeId: officeId ?? this.officeId,
       serviceDate: serviceDate ?? this.serviceDate,
       mealType: mealType ?? this.mealType,

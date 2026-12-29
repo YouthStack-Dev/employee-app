@@ -16,8 +16,8 @@ class _FakeFoodService implements FoodService {
     this.collection,
     this.collectionError,
     this.windows = const <ActiveDeliveryWindow>[],
-  })  : bookings = bookings ?? <FoodBooking>[],
-        requests = requests ?? <String, List<FoodCancellationRequest>>{};
+  }) : bookings = bookings ?? <FoodBooking>[],
+       requests = requests ?? <String, List<FoodCancellationRequest>>{};
 
   List<FoodBooking> bookings;
   Map<String, List<FoodCancellationRequest>> requests;
@@ -36,23 +36,23 @@ class _FakeFoodService implements FoodService {
   String? capturedReason;
 
   @override
-  Future<Map<String, dynamic>> getSession() async =>
-      {'success': true, 'data': const FoodSession()};
+  Future<Map<String, dynamic>> getSession() async => {
+    'success': true,
+    'data': const FoodSession(),
+  };
 
   @override
   Future<Map<String, dynamic>> fetchPublishedMenus({
     required String serviceDate,
     String? officeId,
-  }) async =>
-      {'success': true, 'data': const <dynamic>[]};
+  }) async => {'success': true, 'data': const <dynamic>[]};
 
   @override
   Future<Map<String, dynamic>> fetchMenuAvailability({
     required String dateFrom,
     required String dateTo,
     String? officeId,
-  }) async =>
-      {'success': true, 'data': const <dynamic>[]};
+  }) async => {'success': true, 'data': const <dynamic>[]};
 
   @override
   Future<Map<String, dynamic>> fetchBookings({
@@ -76,8 +76,7 @@ class _FakeFoodService implements FoodService {
     required String publicationId,
     required Map<String, int> itemQuantities,
     String? beneficiaryEmployeeId,
-  }) async =>
-      {'success': false, 'error': 'not used'};
+  }) async => {'success': false, 'error': 'not used'};
 
   @override
   Future<Map<String, dynamic>> cancelBooking({
@@ -149,11 +148,40 @@ class _FakeFoodService implements FoodService {
     }
     return {'success': true, 'data': collection};
   }
+
+  @override
+  Future<Map<String, dynamic>> fetchBooking({
+    required String bookingId,
+  }) async => {
+    'success': true,
+    'data': FoodBooking.fromJson({'id': bookingId}),
+  };
+
+  @override
+  Future<Map<String, dynamic>> createPayment({
+    required String bookingId,
+    required String customerPhone,
+    String? idempotencyKey,
+  }) async => {'success': false, 'error': 'not used'};
+
+  @override
+  Future<Map<String, dynamic>> fetchPayment({
+    required String paymentId,
+  }) async => {'success': false, 'error': 'not used'};
+
+  @override
+  Future<Map<String, dynamic>> reconcilePayment({
+    required String paymentId,
+  }) async => {'success': false, 'error': 'not used'};
 }
 
 String _futureDate([int offset = 1]) {
   final now = DateTime.now();
-  final day = DateTime(now.year, now.month, now.day).add(Duration(days: offset));
+  final day = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).add(Duration(days: offset));
   return DateFormat('yyyy-MM-dd').format(day);
 }
 
@@ -163,26 +191,27 @@ FoodBooking _booking({
   String? fulfillment = 'NEW',
   String? boxCode,
   String? serviceDate,
-}) =>
-    FoodBooking(
-      id: id,
-      publicationId: 'pub_1',
-      serviceDate: serviceDate ?? _futureDate(),
-      mealType: 'LUNCH',
-      status: status,
-      fulfillmentStatus: fulfillment,
-      totalAmount: '51.00',
-      bookedAt: '2026-12-18T10:00:00Z',
-      boxCode: boxCode,
-      items: const [
-        FoodBookingItem(
-          id: 'bi_1',
-          publicationItemId: 'pit_1',
-          itemName: 'Masala Dosa',
-          quantity: 2,
-        ),
-      ],
-    );
+  String? payerType,
+}) => FoodBooking(
+  id: id,
+  publicationId: 'pub_1',
+  serviceDate: serviceDate ?? _futureDate(),
+  mealType: 'LUNCH',
+  status: status,
+  payerType: payerType,
+  fulfillmentStatus: fulfillment,
+  totalAmount: '51.00',
+  bookedAt: '2026-12-18T10:00:00Z',
+  boxCode: boxCode,
+  items: const [
+    FoodBookingItem(
+      id: 'bi_1',
+      publicationItemId: 'pit_1',
+      itemName: 'Masala Dosa',
+      quantity: 2,
+    ),
+  ],
+);
 
 Widget _wrap(FoodService service) =>
     MaterialApp(home: FoodBookingsScreen(foodService: service));
@@ -200,8 +229,57 @@ void main() {
     expect(find.text('Confirmed'), findsOneWidget);
   });
 
-  testWidgets('PENDING_PAYMENT cancels directly without a reason',
-      (tester) async {
+  testWidgets(
+    'employee prepaid pending booking exposes Pay and payment state',
+    (tester) async {
+      final service = _FakeFoodService(
+        bookings: [
+          _booking(
+            status: 'PENDING_PAYMENT',
+            fulfillment: null,
+            payerType: 'EMPLOYEE',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(_wrap(service));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('pay_booking_bk1')), findsOneWidget);
+      expect(find.text('Pay ₹51.00'), findsOneWidget);
+      expect(find.text('Payment required'), findsOneWidget);
+    },
+  );
+
+  testWidgets('company-paid booking shows payer state without Pay', (
+    tester,
+  ) async {
+    final service = _FakeFoodService(
+      bookings: [_booking(status: 'CONFIRMED', payerType: 'COMPANY')],
+    );
+
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Paid by company'), findsOneWidget);
+    expect(find.byKey(const Key('pay_booking_bk1')), findsNothing);
+  });
+
+  testWidgets('paid employee booking shows Paid without Pay', (tester) async {
+    final service = _FakeFoodService(
+      bookings: [_booking(status: 'CONFIRMED', payerType: 'EMPLOYEE')],
+    );
+
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Paid'), findsOneWidget);
+    expect(find.byKey(const Key('pay_booking_bk1')), findsNothing);
+  });
+
+  testWidgets('PENDING_PAYMENT cancels directly without a reason', (
+    tester,
+  ) async {
     final service = _FakeFoodService(
       bookings: [_booking(status: 'PENDING_PAYMENT', fulfillment: null)],
     );
@@ -226,9 +304,7 @@ void main() {
 
   testWidgets('CONFIRMED requires a 3+ char reason and submits cancellation '
       'request with Idempotency-Key', (tester) async {
-    final service = _FakeFoodService(
-      bookings: [_booking(status: 'CONFIRMED')],
-    );
+    final service = _FakeFoodService(bookings: [_booking(status: 'CONFIRMED')]);
 
     await tester.pumpWidget(_wrap(service));
     await tester.pumpAndSettle();
@@ -237,8 +313,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Request cancellation'), findsWidgets);
-    final buttonBefore =
-        tester.widget<ElevatedButton>(find.byKey(const Key('cancel_confirm')));
+    final buttonBefore = tester.widget<ElevatedButton>(
+      find.byKey(const Key('cancel_confirm')),
+    );
     expect(buttonBefore.onPressed, isNull);
 
     await tester.enterText(
@@ -258,8 +335,10 @@ void main() {
     expect(service.capturedCancelBookingId, 'bk1');
     expect(service.capturedReason, 'Out of office');
     // Refreshed state shows the pending request and hides Cancel.
-    expect(find.text('Cancellation pending · awaiting vendor review'),
-        findsOneWidget);
+    expect(
+      find.text('Cancellation pending · awaiting vendor review'),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('cancel_booking_bk1')), findsNothing);
   });
 
@@ -293,11 +372,7 @@ void main() {
       'collection status', (tester) async {
     final service = _FakeFoodService(
       bookings: [
-        _booking(
-          status: 'CONFIRMED',
-          fulfillment: 'READY',
-          boxCode: 'AB12',
-        ),
+        _booking(status: 'CONFIRMED', fulfillment: 'READY', boxCode: 'AB12'),
       ],
       collection: FoodCollection.fromJson({
         'booking_id': 'bk1',
@@ -366,8 +441,9 @@ void main() {
     expect(find.text('My meal bookings'), findsOneWidget);
   });
 
-  testWidgets('booking cards show the meal delivery window timing',
-      (tester) async {
+  testWidgets('booking cards show the meal delivery window timing', (
+    tester,
+  ) async {
     final service = _FakeFoodService(
       bookings: [_booking()],
       windows: const [

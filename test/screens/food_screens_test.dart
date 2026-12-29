@@ -36,8 +36,10 @@ class _FakeFoodService implements FoodService {
   Completer<void>? bookingsGate;
 
   @override
-  Future<Map<String, dynamic>> getSession() async =>
-      {'success': true, 'data': <String, dynamic>{}};
+  Future<Map<String, dynamic>> getSession() async => {
+    'success': true,
+    'data': <String, dynamic>{},
+  };
 
   @override
   Future<Map<String, dynamic>> fetchPublishedMenus({
@@ -54,8 +56,7 @@ class _FakeFoodService implements FoodService {
     required String dateFrom,
     required String dateTo,
     String? officeId,
-  }) async =>
-      {'success': true, 'data': <MenuAvailability>[]};
+  }) async => {'success': true, 'data': <MenuAvailability>[]};
 
   @override
   Future<Map<String, dynamic>> fetchBookings({
@@ -72,63 +73,85 @@ class _FakeFoodService implements FoodService {
   @override
   Future<Map<String, dynamic>> fetchActiveDeliveryWindows({
     String? officeId,
-  }) async =>
-      {'success': true, 'data': <ActiveDeliveryWindow>[]};
+  }) async => {'success': true, 'data': <ActiveDeliveryWindow>[]};
 
   @override
   Future<Map<String, dynamic>> createBooking({
     required String publicationId,
     required Map<String, int> itemQuantities,
     String? beneficiaryEmployeeId,
-  }) async =>
-      {'success': false, 'error': 'Not supported in widget tests'};
+  }) async => {'success': false, 'error': 'Not supported in widget tests'};
 
   @override
   Future<Map<String, dynamic>> cancelBooking({
     required String bookingId,
-  }) async =>
-      {'success': true, 'data': FoodBooking.fromJson(const {})};
+  }) async => {'success': true, 'data': FoodBooking.fromJson(const {})};
 
   @override
   Future<Map<String, dynamic>> requestCancellation({
     required String bookingId,
     required String reason,
     String? idempotencyKey,
-  }) async =>
-      {'success': true, 'data': const FoodCancellationRequest()};
+  }) async => {'success': true, 'data': const FoodCancellationRequest()};
 
   @override
   Future<Map<String, dynamic>> fetchCancellationRequests({
     required String bookingId,
-  }) async =>
-      {'success': true, 'data': <FoodCancellationRequest>[]};
+  }) async => {'success': true, 'data': <FoodCancellationRequest>[]};
 
   @override
   Future<Map<String, dynamic>> fetchCollection({
     required String bookingId,
-  }) async =>
-      {'success': true, 'data': const FoodCollection()};
+  }) async => {'success': true, 'data': const FoodCollection()};
+
+  @override
+  Future<Map<String, dynamic>> fetchBooking({
+    required String bookingId,
+  }) async => {
+    'success': true,
+    'data': FoodBooking.fromJson({'id': bookingId}),
+  };
+
+  @override
+  Future<Map<String, dynamic>> createPayment({
+    required String bookingId,
+    required String customerPhone,
+    String? idempotencyKey,
+  }) async => {'success': false, 'error': 'not used'};
+
+  @override
+  Future<Map<String, dynamic>> fetchPayment({
+    required String paymentId,
+  }) async => {'success': false, 'error': 'not used'};
+
+  @override
+  Future<Map<String, dynamic>> reconcilePayment({
+    required String paymentId,
+  }) async => {'success': false, 'error': 'not used'};
 }
 
 /// Calendar date [offset] days from today, as a `yyyy-MM-dd` service date.
 String _serviceDate(int offset) {
   final now = DateTime.now();
-  final day = DateTime(now.year, now.month, now.day).add(Duration(days: offset));
+  final day = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).add(Duration(days: offset));
   return DateFormat('yyyy-MM-dd').format(day);
 }
 
 MenuPublication _publication({
   String mealType = 'BREAKFAST',
   List<PublicationItem> items = const [],
-}) =>
-    MenuPublication(
-      id: 'pub_1',
-      mealType: mealType,
-      foodType: 'VEG',
-      status: 'PUBLISHED',
-      serviceDate: '2026-12-20',
-      items: items,
-    );
+}) => MenuPublication(
+  id: 'pub_1',
+  mealType: mealType,
+  foodType: 'VEG',
+  status: 'PUBLISHED',
+  serviceDate: '2026-12-20',
+  items: items,
+);
 
 const PublicationItem _dosa = PublicationItem(
   id: 'pit_1',
@@ -150,7 +173,9 @@ void main() {
   group('FoodMenuScreen', () {
     testWidgets('loads and renders published menus', (tester) async {
       final fake = _FakeFoodService(
-        menus: [_publication(items: const [_dosa])],
+        menus: [
+          _publication(items: const [_dosa]),
+        ],
       );
 
       await tester.pumpWidget(_wrap(FoodMenuScreen(foodService: fake)));
@@ -162,8 +187,9 @@ void main() {
       expect(find.text('Menu load failed'), findsNothing);
     });
 
-    testWidgets('shows empty state when no menus are published',
-        (tester) async {
+    testWidgets('shows empty state when no menus are published', (
+      tester,
+    ) async {
       final fake = _FakeFoodService();
 
       await tester.pumpWidget(_wrap(FoodMenuScreen(foodService: fake)));
@@ -172,10 +198,13 @@ void main() {
       expect(find.text('No menus published'), findsOneWidget);
     });
 
-    testWidgets('shows error with retry that refetches successfully',
-        (tester) async {
+    testWidgets('shows error with retry that refetches successfully', (
+      tester,
+    ) async {
       final fake = _FakeFoodService(
-        menus: [_publication(items: const [_dosa])],
+        menus: [
+          _publication(items: const [_dosa]),
+        ],
       )..failMenus = true;
 
       await tester.pumpWidget(_wrap(FoodMenuScreen(foodService: fake)));
@@ -193,15 +222,15 @@ void main() {
       expect(find.text('Menu load failed'), findsNothing);
     });
 
-    testWidgets('meal filter shows only the selected meal type',
-        (tester) async {
-      final fake = _FakeFoodService(menus: [
-        _publication(mealType: 'BREAKFAST', items: const [_dosa]),
-        _publication(
-          mealType: 'LUNCH',
-          items: const [_dosa, _jalebi],
-        ),
-      ]);
+    testWidgets('meal filter shows only the selected meal type', (
+      tester,
+    ) async {
+      final fake = _FakeFoodService(
+        menus: [
+          _publication(mealType: 'BREAKFAST', items: const [_dosa]),
+          _publication(mealType: 'LUNCH', items: const [_dosa, _jalebi]),
+        ],
+      );
 
       await tester.pumpWidget(_wrap(FoodMenuScreen(foodService: fake)));
       await tester.pumpAndSettle();
@@ -222,8 +251,9 @@ void main() {
     testWidgets('quantity controls update the total', (tester) async {
       final publication = _publication(items: const [_dosa]);
 
-      await tester
-          .pumpWidget(_wrap(FoodMenuDetailScreen(publication: publication)));
+      await tester.pumpWidget(
+        _wrap(FoodMenuDetailScreen(publication: publication)),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Masala Dosa'), findsOneWidget);
@@ -253,8 +283,9 @@ void main() {
     testWidgets('unavailable items cannot be selected', (tester) async {
       final publication = _publication(items: const [_dosa, _jalebi]);
 
-      await tester
-          .pumpWidget(_wrap(FoodMenuDetailScreen(publication: publication)));
+      await tester.pumpWidget(
+        _wrap(FoodMenuDetailScreen(publication: publication)),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Jalebi'), findsOneWidget);
@@ -273,12 +304,14 @@ void main() {
       expect(find.text('0'), findsNWidgets(2));
     });
 
-    testWidgets('review selection shows a summary without ordering',
-        (tester) async {
+    testWidgets('review selection shows a summary without ordering', (
+      tester,
+    ) async {
       final publication = _publication(items: const [_dosa]);
 
-      await tester
-          .pumpWidget(_wrap(FoodMenuDetailScreen(publication: publication)));
+      await tester.pumpWidget(
+        _wrap(FoodMenuDetailScreen(publication: publication)),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.add_rounded).first);
@@ -290,7 +323,8 @@ void main() {
       expect(find.text('Review selection'), findsOneWidget);
       expect(
         find.text(
-            'Online ordering is not enabled yet — no order has been placed.'),
+          'Online ordering is not enabled yet — no order has been placed.',
+        ),
         findsOneWidget,
       );
       expect(find.text('1 × Masala Dosa'), findsOneWidget);
@@ -298,8 +332,11 @@ void main() {
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(
-          find.text('Online ordering is not enabled yet — no order has been placed.'),
-          findsNothing);
+        find.text(
+          'Online ordering is not enabled yet — no order has been placed.',
+        ),
+        findsNothing,
+      );
     });
   });
 
@@ -315,23 +352,23 @@ void main() {
       String? boxCode,
       String? fulfillmentStatus,
       List<FoodBookingItem> items = const <FoodBookingItem>[],
-    }) =>
-        FoodBooking(
-          id: id,
-          serviceDate: missingDate ? null : serviceDate ?? _serviceDate(3),
-          mealType: mealType,
-          status: status,
-          totalAmount: totalAmount,
-          boxCode: boxCode,
-          fulfillmentStatus: fulfillmentStatus,
-          items: items,
-        );
+    }) => FoodBooking(
+      id: id,
+      serviceDate: missingDate ? null : serviceDate ?? _serviceDate(3),
+      mealType: mealType,
+      status: status,
+      totalAmount: totalAmount,
+      boxCode: boxCode,
+      fulfillmentStatus: fulfillmentStatus,
+      items: items,
+    );
 
-    testWidgets('renders bookings with date, meal, total and status',
-        (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(id: '1b91b6f8deadbeef'),
-      ]);
+    testWidgets('renders bookings with date, meal, total and status', (
+      tester,
+    ) async {
+      final fake = _FakeFoodService(
+        bookings: [futureBooking(id: '1b91b6f8deadbeef')],
+      );
 
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
@@ -345,8 +382,9 @@ void main() {
       expect(find.text('No food orders yet'), findsNothing);
     });
 
-    testWidgets('shows empty state when the employee has no bookings',
-        (tester) async {
+    testWidgets('shows empty state when the employee has no bookings', (
+      tester,
+    ) async {
       final fake = _FakeFoodService();
 
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
@@ -368,12 +406,11 @@ void main() {
       // Exactly one pill carries the solid #4C40DF active colour, and it
       // is the Upcoming pill.
       Finder solidActive() => find.byWidgetPredicate(
-            (w) =>
-                w is Container &&
-                w.decoration is BoxDecoration &&
-                (w.decoration as BoxDecoration).color ==
-                    FoodColors.blue600,
-          );
+        (w) =>
+            w is Container &&
+            w.decoration is BoxDecoration &&
+            (w.decoration as BoxDecoration).color == FoodColors.blue600,
+      );
       expect(solidActive().evaluate(), hasLength(1));
       expect(
         find.descendant(
@@ -385,12 +422,14 @@ void main() {
     });
 
     testWidgets('Upcoming filters bookings by calendar date', (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(serviceDate: _serviceDate(-1)),
-        futureBooking(serviceDate: _serviceDate(0)),
-        futureBooking(serviceDate: _serviceDate(1)),
-        futureBooking(serviceDate: _serviceDate(4)),
-      ]);
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(serviceDate: _serviceDate(-1)),
+          futureBooking(serviceDate: _serviceDate(0)),
+          futureBooking(serviceDate: _serviceDate(1)),
+          futureBooking(serviceDate: _serviceDate(4)),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
@@ -401,12 +440,14 @@ void main() {
     });
 
     testWidgets('Past filters bookings by calendar date', (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(serviceDate: _serviceDate(-1)),
-        futureBooking(serviceDate: _serviceDate(-5)),
-        futureBooking(serviceDate: _serviceDate(0)),
-        futureBooking(serviceDate: _serviceDate(2)),
-      ]);
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(serviceDate: _serviceDate(-1)),
+          futureBooking(serviceDate: _serviceDate(-5)),
+          futureBooking(serviceDate: _serviceDate(0)),
+          futureBooking(serviceDate: _serviceDate(2)),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
@@ -420,11 +461,13 @@ void main() {
     });
 
     testWidgets('All displays every booking', (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(serviceDate: _serviceDate(-1)),
-        futureBooking(serviceDate: _serviceDate(0)),
-        futureBooking(serviceDate: _serviceDate(3)),
-      ]);
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(serviceDate: _serviceDate(-1)),
+          futureBooking(serviceDate: _serviceDate(0)),
+          futureBooking(serviceDate: _serviceDate(3)),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
@@ -437,12 +480,15 @@ void main() {
       expect(find.byType(FxCard), findsNWidgets(3));
     });
 
-    testWidgets('switching filters does not create extra API fetches',
-        (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(serviceDate: _serviceDate(-1)),
-        futureBooking(serviceDate: _serviceDate(2)),
-      ]);
+    testWidgets('switching filters does not create extra API fetches', (
+      tester,
+    ) async {
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(serviceDate: _serviceDate(-1)),
+          futureBooking(serviceDate: _serviceDate(2)),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
       expect(fake.bookingCalls, 1);
@@ -457,8 +503,9 @@ void main() {
       expect(fake.bookingCalls, 1);
     });
 
-    testWidgets('Refresh pill calls the existing fetch operation',
-        (tester) async {
+    testWidgets('Refresh pill calls the existing fetch operation', (
+      tester,
+    ) async {
       final fake = _FakeFoodService(bookings: [futureBooking()]);
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
@@ -470,12 +517,15 @@ void main() {
       expect(fake.bookingCalls, 2);
     });
 
-    testWidgets('box code is shown when present and hidden when absent',
-        (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(id: 'box00001', boxCode: 'FNZB'),
-        futureBooking(id: 'box00002'),
-      ]);
+    testWidgets('box code is shown when present and hidden when absent', (
+      tester,
+    ) async {
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(id: 'box00001', boxCode: 'FNZB'),
+          futureBooking(id: 'box00002'),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
@@ -483,28 +533,27 @@ void main() {
       expect(find.textContaining('Box '), findsOneWidget);
     });
 
-    testWidgets('item names and quantities display correctly',
-        (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(
-          id: 'item0001',
-          items: const [
-            FoodBookingItem(itemName: 'veg thalii', quantity: 3),
-            FoodBookingItem(itemName: 'biriyani', quantity: 1),
-          ],
-        ),
-      ]);
+    testWidgets('item names and quantities display correctly', (tester) async {
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(
+            id: 'item0001',
+            items: const [
+              FoodBookingItem(itemName: 'veg thalii', quantity: 3),
+              FoodBookingItem(itemName: 'biriyani', quantity: 1),
+            ],
+          ),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('veg thalii × 3 · biriyani × 1'),
-        findsOneWidget,
-      );
+      expect(find.text('veg thalii × 3 · biriyani × 1'), findsOneWidget);
     });
 
-    testWidgets('hides the item row when the booking has no items',
-        (tester) async {
+    testWidgets('hides the item row when the booking has no items', (
+      tester,
+    ) async {
       final fake = _FakeFoodService(bookings: [futureBooking(id: 'noitem1')]);
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
@@ -512,29 +561,32 @@ void main() {
       expect(find.textContaining('×'), findsNothing);
     });
 
-    testWidgets('total is two decimal places and the id is shortened to 8',
-        (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(
-          id: '1b91b6f8deadbeef',
-          totalAmount: '360',
-          serviceDate: _serviceDate(2),
-        ),
-      ]);
+    testWidgets('total is two decimal places and the id is shortened to 8', (
+      tester,
+    ) async {
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(
+            id: '1b91b6f8deadbeef',
+            totalAmount: '360',
+            serviceDate: _serviceDate(2),
+          ),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('Total ₹360.00 · Booking 1b91b6f8'),
-        findsOneWidget,
-      );
+      expect(find.text('Total ₹360.00 · Booking 1b91b6f8'), findsOneWidget);
     });
 
-    testWidgets('omits the total and booking id when the fields are missing',
-        (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(id: null, totalAmount: null, missingDate: true),
-      ]);
+    testWidgets('omits the total and booking id when the fields are missing', (
+      tester,
+    ) async {
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(id: null, totalAmount: null, missingDate: true),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
@@ -544,19 +596,23 @@ void main() {
       expect(find.text('Lunch'), findsOneWidget);
     });
 
-    testWidgets('CONFIRMED, PENDING_PAYMENT and CANCELLED chip styling',
-        (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(id: 'st000001', status: 'CONFIRMED'),
-        futureBooking(id: 'st000002', status: 'PENDING_PAYMENT'),
-        futureBooking(id: 'st000003', status: 'CANCELLED'),
-        futureBooking(id: 'st000004', status: 'SOME_OTHER'),
-      ]);
+    testWidgets('CONFIRMED, PENDING_PAYMENT and CANCELLED chip styling', (
+      tester,
+    ) async {
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(id: 'st000001', status: 'CONFIRMED'),
+          futureBooking(id: 'st000002', status: 'PENDING_PAYMENT'),
+          futureBooking(id: 'st000003', status: 'CANCELLED'),
+          futureBooking(id: 'st000004', status: 'SOME_OTHER'),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
-      final confirmed =
-          tester.widget<FxPill>(find.widgetWithText(FxPill, 'Confirmed'));
+      final confirmed = tester.widget<FxPill>(
+        find.widgetWithText(FxPill, 'Confirmed'),
+      );
       expect(confirmed.color, FoodColors.blue700);
       expect(confirmed.background, FoodColors.blue100);
 
@@ -566,25 +622,30 @@ void main() {
       expect(pending.color, FoodColors.amber700);
       expect(pending.background, FoodColors.amber100);
 
-      final cancelled =
-          tester.widget<FxPill>(find.widgetWithText(FxPill, 'Cancelled'));
+      final cancelled = tester.widget<FxPill>(
+        find.widgetWithText(FxPill, 'Cancelled'),
+      );
       expect(cancelled.color, FoodColors.slate500);
       expect(cancelled.background, FoodColors.slate100);
 
       // Unknown status: neutral styling with a title-cased label.
       await tester.scrollUntilVisible(find.text('Some Other'), 200);
-      final unknown =
-          tester.widget<FxPill>(find.widgetWithText(FxPill, 'Some Other'));
+      final unknown = tester.widget<FxPill>(
+        find.widgetWithText(FxPill, 'Some Other'),
+      );
       expect(unknown.color, FoodColors.slate500);
       expect(unknown.background, FoodColors.slate100);
     });
 
-    testWidgets('CANCELLED bookings show a badge and no Cancel action',
-        (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(id: 'cxl00001', status: 'CANCELLED'),
-        futureBooking(id: 'cnf00001', status: 'CONFIRMED'),
-      ]);
+    testWidgets('CANCELLED bookings show a badge and no Cancel action', (
+      tester,
+    ) async {
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(id: 'cxl00001', status: 'CANCELLED'),
+          futureBooking(id: 'cnf00001', status: 'CONFIRMED'),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
@@ -597,12 +658,15 @@ void main() {
       expect(find.text('Confirmed'), findsOneWidget);
     });
 
-    testWidgets('displays the actual fulfillmentStatus when non-empty',
-        (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(id: 'ff000001', fulfillmentStatus: 'NEW'),
-        futureBooking(id: 'ff000002'),
-      ]);
+    testWidgets('displays the actual fulfillmentStatus when non-empty', (
+      tester,
+    ) async {
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(id: 'ff000001', fulfillmentStatus: 'NEW'),
+          futureBooking(id: 'ff000002'),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
@@ -613,11 +677,12 @@ void main() {
       expect(find.widgetWithText(FxPill, 'New'), findsOneWidget);
     });
 
-    testWidgets('empty filtered results show a filter-specific empty state',
-        (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(serviceDate: _serviceDate(2)),
-      ]);
+    testWidgets('empty filtered results show a filter-specific empty state', (
+      tester,
+    ) async {
+      final fake = _FakeFoodService(
+        bookings: [futureBooking(serviceDate: _serviceDate(2))],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
       expect(find.text(_serviceDate(2)), findsOneWidget);
@@ -629,13 +694,16 @@ void main() {
       expect(find.text('No food orders yet'), findsNothing);
     });
 
-    testWidgets('bookings with a missing or invalid date are never lost',
-        (tester) async {
-      final fake = _FakeFoodService(bookings: [
-        futureBooking(id: 'dt000001', missingDate: true),
-        futureBooking(id: 'dt000002', serviceDate: 'not-a-date'),
-        futureBooking(id: 'dt000003', serviceDate: _serviceDate(2)),
-      ]);
+    testWidgets('bookings with a missing or invalid date are never lost', (
+      tester,
+    ) async {
+      final fake = _FakeFoodService(
+        bookings: [
+          futureBooking(id: 'dt000001', missingDate: true),
+          futureBooking(id: 'dt000002', serviceDate: 'not-a-date'),
+          futureBooking(id: 'dt000003', serviceDate: _serviceDate(2)),
+        ],
+      );
       await tester.pumpWidget(_wrap(FoodBookingsScreen(foodService: fake)));
       await tester.pumpAndSettle();
 
@@ -654,8 +722,9 @@ void main() {
       expect(find.byKey(const Key('booking_card_2')), findsNothing);
     });
 
-    testWidgets('shows the loading skeleton until bookings arrive',
-        (tester) async {
+    testWidgets('shows the loading skeleton until bookings arrive', (
+      tester,
+    ) async {
       final fake = _FakeFoodService(bookings: [futureBooking()]);
       fake.bookingsGate = Completer<void>();
 

@@ -19,9 +19,9 @@ import 'package:intl/intl.dart';
 /// In-memory [FoodService] double — no network, no SharedPreferences.
 class _FakeFoodService implements FoodService {
   _FakeFoodService({
-  this.menus = const [],
-  this.bookingData = const <FoodBooking>[],
-});
+    this.menus = const [],
+    this.bookingData = const <FoodBooking>[],
+  });
 
   /// Fallback menus returned when [menusByDate] has no entry for a date
   /// (keeps the single-date Stage 3 tests working unchanged).
@@ -80,16 +80,17 @@ class _FakeFoodService implements FoodService {
   }
 
   @override
-  Future<Map<String, dynamic>> getSession() async =>
-      {'success': true, 'data': FoodSession()};
+  Future<Map<String, dynamic>> getSession() async => {
+    'success': true,
+    'data': FoodSession(),
+  };
 
   @override
   Future<Map<String, dynamic>> fetchMenuAvailability({
     required String dateFrom,
     required String dateTo,
     String? officeId,
-  }) async =>
-      {'success': true, 'data': <MenuAvailability>[]};
+  }) async => {'success': true, 'data': <MenuAvailability>[]};
 
   @override
   Future<Map<String, dynamic>> fetchBookings({
@@ -106,8 +107,7 @@ class _FakeFoodService implements FoodService {
   @override
   Future<Map<String, dynamic>> fetchActiveDeliveryWindows({
     String? officeId,
-  }) async =>
-      {'success': true, 'data': windows};
+  }) async => {'success': true, 'data': windows};
 
   @override
   Future<Map<String, dynamic>> createBooking({
@@ -128,35 +128,54 @@ class _FakeFoodService implements FoodService {
   }
 
   @override
-  Future<Map<String, dynamic>> cancelBooking({required String bookingId}) async =>
-      {'success': true, 'data': FoodBooking.fromJson(const {})};
+  Future<Map<String, dynamic>> cancelBooking({
+    required String bookingId,
+  }) async => {'success': true, 'data': FoodBooking.fromJson(const {})};
 
   @override
   Future<Map<String, dynamic>> requestCancellation({
     required String bookingId,
     required String reason,
     String? idempotencyKey,
-  }) async =>
-      {'success': true, 'data': const FoodCancellationRequest()};
+  }) async => {'success': true, 'data': const FoodCancellationRequest()};
 
   @override
   Future<Map<String, dynamic>> fetchCancellationRequests({
     required String bookingId,
-  }) async =>
-      {'success': true, 'data': <FoodCancellationRequest>[]};
+  }) async => {'success': true, 'data': <FoodCancellationRequest>[]};
 
   @override
   Future<Map<String, dynamic>> fetchCollection({
     required String bookingId,
-  }) async =>
-      {'success': true, 'data': const FoodCollection()};
+  }) async => {'success': true, 'data': const FoodCollection()};
+
+  @override
+  Future<Map<String, dynamic>> fetchBooking({
+    required String bookingId,
+  }) async => {
+    'success': true,
+    'data': FoodBooking.fromJson({'id': bookingId}),
+  };
+
+  @override
+  Future<Map<String, dynamic>> createPayment({
+    required String bookingId,
+    required String customerPhone,
+    String? idempotencyKey,
+  }) async => {'success': false, 'error': 'not used'};
+
+  @override
+  Future<Map<String, dynamic>> fetchPayment({
+    required String paymentId,
+  }) async => {'success': false, 'error': 'not used'};
+
+  @override
+  Future<Map<String, dynamic>> reconcilePayment({
+    required String paymentId,
+  }) async => {'success': false, 'error': 'not used'};
 }
 
-MenuPublication _pub(
-  String id,
-  String mealType,
-  List<PublicationItem> items,
-) =>
+MenuPublication _pub(String id, String mealType, List<PublicationItem> items) =>
     MenuPublication(
       id: id,
       mealType: mealType,
@@ -353,9 +372,7 @@ Future<void> _openWithTwoDates(
   WidgetTester tester,
   _FakeFoodService fake,
 ) async {
-  await tester.pumpWidget(
-    _wrap(FoodBookingBuilderScreen(foodService: fake)),
-  );
+  await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
   await tester.pumpAndSettle();
   await _addDate(tester, _today().add(const Duration(days: 1)));
   await _tapDateChip(tester, _dateKey(_today()));
@@ -455,8 +472,8 @@ int _reviewCardCount(WidgetTester tester) => find
       (widget) =>
           widget.key is ValueKey &&
           (widget.key! as ValueKey).value.toString().startsWith(
-                'review_remove_',
-              ),
+            'review_remove_',
+          ),
     )
     .evaluate()
     .length;
@@ -466,19 +483,20 @@ FoodBooking _booking(
   String mealType,
   String status, {
   String? publicationId,
-}) =>
-    FoodBooking(
-      serviceDate: serviceDate,
-      mealType: mealType,
-      status: status,
-      publicationId: publicationId,
-    );
+}) => FoodBooking(
+  serviceDate: serviceDate,
+  mealType: mealType,
+  status: status,
+  publicationId: publicationId,
+);
 
 void main() {
   testWidgets('builder opens from the Food tab', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ]);
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
+    );
 
     await tester.pumpWidget(_wrap(FoodMenuScreen(foodService: fake)));
     await tester.pumpAndSettle();
@@ -500,14 +518,14 @@ void main() {
   });
 
   testWidgets('shows only the meals published for the date', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_d', 'DINNER', [_soup]),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_d', 'DINNER', [_soup]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Breakfast'), findsOneWidget);
@@ -520,14 +538,14 @@ void main() {
 
   testWidgets('multiple meals can be ordered together', (tester) async {
     _setLargeViewport(tester);
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa, _idli]),
-      _pub('pub_d', 'DINNER', [_soup]),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa, _idli]),
+        _pub('pub_d', 'DINNER', [_soup]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Every published meal is visible at once (the web menu stacks them).
@@ -544,13 +562,13 @@ void main() {
   });
 
   testWidgets('multiple items can be selected within a meal', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa, _idli]),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa, _idli]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _tap(tester, find.text('Breakfast'));
@@ -575,13 +593,13 @@ void main() {
   });
 
   testWidgets('quantities increase and decrease correctly', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _tap(tester, find.text('Breakfast'));
@@ -614,13 +632,13 @@ void main() {
   });
 
   testWidgets('unavailable items cannot be selected', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa, _idli, _jalebi]),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa, _idli, _jalebi]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _tap(tester, find.text('Breakfast'));
@@ -632,15 +650,16 @@ void main() {
     expect(find.byKey(const Key('food_booking_qty_pit_3')), findsNothing);
   });
 
-  testWidgets('review shows the date, meals, items, quantities and totals',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa, _idli, _jalebi]),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('review shows the date, meals, items, quantities and totals', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa, _idli, _jalebi]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _tap(tester, find.text('Breakfast'));
@@ -673,25 +692,30 @@ void main() {
       '₹55.50',
     );
     expect(
-      find.text('No booking has been placed yet — prices are for display only.'),
+      find.text(
+        'No booking has been placed yet — prices are for display only.',
+      ),
       findsNothing,
     );
     expect(
-      find.text('Each meal is booked separately. Your company is billed '
-          '(no payment needed).'),
+      find.text(
+        'Each meal is booked separately. Your company is billed '
+        '(no payment needed).',
+      ),
       findsNothing,
     );
   });
 
-  testWidgets('review order is disabled with an empty selection',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('review order is disabled with an empty selection', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     final button = tester.widget<FxPrimaryButton>(
@@ -703,14 +727,13 @@ void main() {
   });
 
   testWidgets('shows a loading skeleton until menus arrive', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ])
-      ..gate = Completer<void>();
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
+    )..gate = Completer<void>();
 
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pump();
 
     expect(find.byType(SkeletonAnnouncementRow), findsWidgets);
@@ -723,27 +746,25 @@ void main() {
     expect(find.text('Breakfast'), findsOneWidget);
   });
 
-  testWidgets('shows the empty state when nothing is published',
-      (tester) async {
+  testWidgets('shows the empty state when nothing is published', (
+    tester,
+  ) async {
     final fake = _FakeFoodService();
 
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('No meals published'), findsOneWidget);
   });
 
   testWidgets('shows the error state and retries on demand', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ])
-      ..error = 'Boom';
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
+    )..error = 'Boom';
 
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Boom'), findsOneWidget);
@@ -757,11 +778,12 @@ void main() {
     expect(fake.fetchCalls, 2);
   });
 
-  testWidgets('existing Food navigation remains functional',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ]);
+  testWidgets('existing Food navigation remains functional', (tester) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
+    );
 
     await tester.pumpWidget(_wrap(FoodMenuScreen(foodService: fake)));
     await tester.pumpAndSettle();
@@ -787,12 +809,13 @@ void main() {
   // ---------------------------------------------------------------------
 
   testWidgets('defaults to today and fetches only today', (tester) async {
-    final fake =
-        _FakeFoodService(menus: [_pub('pub_b', 'BREAKFAST', [_dosa])]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     final todayKey = _dateKey(_today());
@@ -805,14 +828,14 @@ void main() {
     expect(fake.fetchCalls, 1);
   });
 
-  testWidgets('date cards display the weekday and day number',
-      (tester) async {
-    final fake =
-        _FakeFoodService(menus: [_pub('pub_b', 'BREAKFAST', [_dosa])]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('date cards display the weekday and day number', (tester) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     final today = _today();
@@ -823,17 +846,18 @@ void main() {
     expect(find.text('${today.day}'), findsOneWidget);
   });
 
-  testWidgets('breakfast, lunch and dinner appear as separate meal sections',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_c', 'LUNCH', [_idli]),
-      _pub('pub_d', 'DINNER', [_soup]),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('breakfast, lunch and dinner appear as separate meal sections', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_c', 'LUNCH', [_idli]),
+        _pub('pub_d', 'DINNER', [_soup]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Breakfast'), findsOneWidget);
@@ -842,12 +866,13 @@ void main() {
   });
 
   testWidgets('multiple dates can be added and are all shown', (tester) async {
-    final fake =
-        _FakeFoodService(menus: [_pub('pub_b', 'BREAKFAST', [_dosa])]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     final today = _today();
@@ -865,14 +890,16 @@ void main() {
     expect(fake.requestedDates, [_dateKey(today), _dateKey(tomorrow)]);
   });
 
-  testWidgets('duplicate dates are not added and are not refetched',
-      (tester) async {
-    final fake =
-        _FakeFoodService(menus: [_pub('pub_b', 'BREAKFAST', [_dosa])]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('duplicate dates are not added and are not refetched', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     final today = _today();
@@ -888,14 +915,14 @@ void main() {
     expect(_dateRemove(todayKey), findsNothing);
   });
 
-  testWidgets('past and out-of-range dates cannot be selected',
-      (tester) async {
-    final fake =
-        _FakeFoodService(menus: [_pub('pub_b', 'BREAKFAST', [_dosa])]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('past and out-of-range dates cannot be selected', (tester) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     final today = _today();
@@ -942,19 +969,20 @@ void main() {
     expect(fake.requestedDates, <String>[todayKey]);
   });
 
-  testWidgets('published meals differ correctly between dates',
-      (tester) async {
+  testWidgets('published meals differ correctly between dates', (tester) async {
     final today = _today();
     final tomorrow = today.add(const Duration(days: 1));
     final fake = _FakeFoodService()
       ..menusByDate = {
-        _dateKey(today): [_pub('pub_b', 'BREAKFAST', [_dosa])],
-        _dateKey(tomorrow): [_pub('pub_l', 'LUNCH', [_soup])],
+        _dateKey(today): [
+          _pub('pub_b', 'BREAKFAST', [_dosa]),
+        ],
+        _dateKey(tomorrow): [
+          _pub('pub_l', 'LUNCH', [_soup]),
+        ],
       };
 
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Breakfast'), findsOneWidget);
@@ -969,8 +997,9 @@ void main() {
     expect(fake.requestedDates, [_dateKey(today), _dateKey(tomorrow)]);
   });
 
-  testWidgets('selections are independent per date and survive switching',
-      (tester) async {
+  testWidgets('selections are independent per date and survive switching', (
+    tester,
+  ) async {
     final today = _today();
     final tomorrow = today.add(const Duration(days: 1));
     // The SAME publication item id appears on both dates with different
@@ -989,13 +1018,15 @@ void main() {
     );
     final fake = _FakeFoodService()
       ..menusByDate = {
-        _dateKey(today): [_pub('pub_today', 'BREAKFAST', [todayItem])],
-        _dateKey(tomorrow): [_pub('pub_tomorrow', 'BREAKFAST', [tomorrowItem])],
+        _dateKey(today): [
+          _pub('pub_today', 'BREAKFAST', [todayItem]),
+        ],
+        _dateKey(tomorrow): [
+          _pub('pub_tomorrow', 'BREAKFAST', [tomorrowItem]),
+        ],
       };
 
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Today: select Breakfast, quantity 2 (51.00).
@@ -1021,10 +1052,7 @@ void main() {
     await _selectDateInPicker(tester, tomorrow);
     await tester.pump();
     // Nothing ordered here yet — the item shows its "Add" control.
-    expect(
-      find.byKey(const Key('food_booking_qty_pit_same')),
-      findsNothing,
-    );
+    expect(find.byKey(const Key('food_booking_qty_pit_same')), findsNothing);
     expect(find.text('Add'), findsOneWidget);
     expect(find.text('Masala Dosa'), findsNothing);
     expect(find.text('Paneer Tikka'), findsOneWidget);
@@ -1063,19 +1091,22 @@ void main() {
     expect(fake.requestedDates, [_dateKey(today), _dateKey(tomorrow)]);
   });
 
-  testWidgets('touching a date switches to it instead of multi-selecting',
-      (tester) async {
+  testWidgets('touching a date switches to it instead of multi-selecting', (
+    tester,
+  ) async {
     final today = _today();
     final tomorrow = today.add(const Duration(days: 1));
     final fake = _FakeFoodService()
       ..menusByDate = {
-        _dateKey(today): [_pub('pub_today', 'BREAKFAST', [_dosa])],
-        _dateKey(tomorrow): [_pub('pub_l', 'DINNER', [_soup])],
+        _dateKey(today): [
+          _pub('pub_today', 'BREAKFAST', [_dosa]),
+        ],
+        _dateKey(tomorrow): [
+          _pub('pub_l', 'DINNER', [_soup]),
+        ],
       };
 
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Today: Breakfast ×1 (25.50).
@@ -1088,9 +1119,7 @@ void main() {
     // Touching tomorrow just switches to it (web `handleDateClick`): only
     // the viewed date is highlighted and there is no remove affordance.
     await _selectDateInPicker(tester, tomorrow);
-    final todayChip = tester.widget<Container>(
-      _dateChip(_dateKey(today)),
-    );
+    final todayChip = tester.widget<Container>(_dateChip(_dateKey(today)));
     final tomorrowChip = tester.widget<Container>(
       _dateChip(_dateKey(tomorrow)),
     );
@@ -1098,10 +1127,7 @@ void main() {
       (tomorrowChip.decoration! as BoxDecoration).color,
       FoodColors.blue600,
     );
-    expect(
-      (todayChip.decoration! as BoxDecoration).color,
-      Colors.white,
-    );
+    expect((todayChip.decoration! as BoxDecoration).color, Colors.white);
     expect(_dateRemove(_dateKey(today)), findsNothing);
     expect(_dateRemove(_dateKey(tomorrow)), findsNothing);
 
@@ -1122,19 +1148,22 @@ void main() {
     expect(fake.requestedDates, [_dateKey(today), _dateKey(tomorrow)]);
   });
 
-  testWidgets('per-date loading shows a skeleton until that date arrives',
-      (tester) async {
+  testWidgets('per-date loading shows a skeleton until that date arrives', (
+    tester,
+  ) async {
     final today = _today();
     final tomorrow = today.add(const Duration(days: 1));
     final fake = _FakeFoodService()
       ..menusByDate = {
-        _dateKey(today): [_pub('pub_today', 'BREAKFAST', [_dosa])],
-        _dateKey(tomorrow): [_pub('pub_l', 'LUNCH', [_soup])],
+        _dateKey(today): [
+          _pub('pub_today', 'BREAKFAST', [_dosa]),
+        ],
+        _dateKey(tomorrow): [
+          _pub('pub_l', 'LUNCH', [_soup]),
+        ],
       };
 
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle(); // today loaded
 
     // Only future fetches block (today is already cached).
@@ -1152,19 +1181,20 @@ void main() {
     expect(find.text('Lunch'), findsOneWidget);
   });
 
-  testWidgets('per-date empty state does not affect other dates',
-      (tester) async {
+  testWidgets('per-date empty state does not affect other dates', (
+    tester,
+  ) async {
     final today = _today();
     final tomorrow = today.add(const Duration(days: 1));
     final fake = _FakeFoodService()
       ..menusByDate = {
-        _dateKey(today): [_pub('pub_today', 'BREAKFAST', [_dosa])],
+        _dateKey(today): [
+          _pub('pub_today', 'BREAKFAST', [_dosa]),
+        ],
         _dateKey(tomorrow): <MenuPublication>[],
       };
 
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectDateInPicker(tester, tomorrow);
@@ -1183,20 +1213,23 @@ void main() {
     expect(fake.requestedDates, [_dateKey(today), _dateKey(tomorrow)]);
   });
 
-  testWidgets('per-date errors are isolated and retried on demand',
-      (tester) async {
+  testWidgets('per-date errors are isolated and retried on demand', (
+    tester,
+  ) async {
     final today = _today();
     final tomorrow = today.add(const Duration(days: 1));
     final fake = _FakeFoodService()
       ..menusByDate = {
-        _dateKey(today): [_pub('pub_today', 'BREAKFAST', [_dosa])],
-        _dateKey(tomorrow): [_pub('pub_l', 'LUNCH', [_soup])],
+        _dateKey(today): [
+          _pub('pub_today', 'BREAKFAST', [_dosa]),
+        ],
+        _dateKey(tomorrow): [
+          _pub('pub_l', 'LUNCH', [_soup]),
+        ],
       }
       ..errorsByDate = {_dateKey(tomorrow): 'Boom'};
 
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectDateInPicker(tester, tomorrow);
@@ -1221,25 +1254,29 @@ void main() {
     await _tap(tester, find.widgetWithText(FxPrimaryButton, 'Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Lunch'), findsOneWidget);
-    expect(
-      fake.requestedDates,
-      [_dateKey(today), _dateKey(tomorrow), _dateKey(tomorrow)],
-    );
+    expect(fake.requestedDates, [
+      _dateKey(today),
+      _dateKey(tomorrow),
+      _dateKey(tomorrow),
+    ]);
   });
 
-  testWidgets('review groups selections by service date and meal',
-      (tester) async {
+  testWidgets('review groups selections by service date and meal', (
+    tester,
+  ) async {
     final today = _today();
     final tomorrow = today.add(const Duration(days: 1));
     final fake = _FakeFoodService()
       ..menusByDate = {
-        _dateKey(today): [_pub('pub_today', 'BREAKFAST', [_dosa])],
-        _dateKey(tomorrow): [_pub('pub_l', 'DINNER', [_soup])],
+        _dateKey(today): [
+          _pub('pub_today', 'BREAKFAST', [_dosa]),
+        ],
+        _dateKey(tomorrow): [
+          _pub('pub_l', 'DINNER', [_soup]),
+        ],
       };
 
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Today: Breakfast ×1.
@@ -1270,15 +1307,17 @@ void main() {
     expect(find.text('Tomato Soup × 1'), findsOneWidget);
     expect(
       tester
-          .widget<Text>(find.byKey(
-              Key('review_meal_total_${_dateKey(today)}_BREAKFAST')))
+          .widget<Text>(
+            find.byKey(Key('review_meal_total_${_dateKey(today)}_BREAKFAST')),
+          )
           .data,
       '₹25.50',
     );
     expect(
       tester
-          .widget<Text>(find.byKey(
-              Key('review_meal_total_${_dateKey(tomorrow)}_DINNER')))
+          .widget<Text>(
+            find.byKey(Key('review_meal_total_${_dateKey(tomorrow)}_DINNER')),
+          )
           .data,
       '₹20.00',
     );
@@ -1287,7 +1326,9 @@ void main() {
       '₹45.50',
     );
     expect(
-      find.text('No booking has been placed yet — prices are for display only.'),
+      find.text(
+        'No booking has been placed yet — prices are for display only.',
+      ),
       findsNothing,
     );
   });
@@ -1297,181 +1338,190 @@ void main() {
   // ---------------------------------------------------------------------
 
   testWidgets(
-      'submits one booking per date and meal with each date\'s own ids, '
-      'then clears on Done', (tester) async {
-    final today = _today();
-    final tomorrow = today.add(const Duration(days: 1));
-    final fake = _FakeFoodService()
-      ..menusByDate = {
-        _dateKey(today): [
-          _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-          _pub('pub_tl', 'LUNCH', [_srcSoup]),
-        ],
-        _dateKey(tomorrow): [
-          _pub('pub_m', 'BREAKFAST', [_dstDosa]),
-          _pub('pub_ml', 'LUNCH', [_dstSoup]),
-        ],
-      };
-    await _openWithTwoDates(tester, fake);
+    'submits one booking per date and meal with each date\'s own ids, '
+    'then clears on Done',
+    (tester) async {
+      final today = _today();
+      final tomorrow = today.add(const Duration(days: 1));
+      final fake = _FakeFoodService()
+        ..menusByDate = {
+          _dateKey(today): [
+            _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+            _pub('pub_tl', 'LUNCH', [_srcSoup]),
+          ],
+          _dateKey(tomorrow): [
+            _pub('pub_m', 'BREAKFAST', [_dstDosa]),
+            _pub('pub_ml', 'LUNCH', [_dstSoup]),
+          ],
+        };
+      await _openWithTwoDates(tester, fake);
 
-    // Today: Breakfast Masala Dosa ×2, Lunch Tomato Soup ×1.
-    await _selectMealQty(tester, 'Breakfast', 2);
-    await _selectMealQty(tester, 'Lunch', 1);
-    // Tomorrow: Breakfast ×1, Lunch ×1.
-    await _tapDateChip(tester, _dateKey(tomorrow));
-    await tester.pumpAndSettle();
-    await _selectMealQty(tester, 'Breakfast', 1);
-    await _selectMealQty(tester, 'Lunch', 1);
+      // Today: Breakfast Masala Dosa ×2, Lunch Tomato Soup ×1.
+      await _selectMealQty(tester, 'Breakfast', 2);
+      await _selectMealQty(tester, 'Lunch', 1);
+      // Tomorrow: Breakfast ×1, Lunch ×1.
+      await _tapDateChip(tester, _dateKey(tomorrow));
+      await tester.pumpAndSettle();
+      await _selectMealQty(tester, 'Breakfast', 1);
+      await _selectMealQty(tester, 'Lunch', 1);
 
-    await _openReview(tester);
-    expect(find.byKey(const Key('review_confirm')), findsOneWidget);
-    expect(
-      find.text(
-          'No booking has been placed yet — prices are for display only.'),
-      findsNothing,
-    );
+      await _openReview(tester);
+      expect(find.byKey(const Key('review_confirm')), findsOneWidget);
+      expect(
+        find.text(
+          'No booking has been placed yet — prices are for display only.',
+        ),
+        findsNothing,
+      );
 
-    await _confirmBooking(tester);
+      await _confirmBooking(tester);
 
-    // One POST per (date, meal) — ascending date, Breakfast before Lunch —
-    // each carrying that date's own publication and item ids, no prices
-    // and no beneficiary.
-    expect(fake.createdBookings, hasLength(4));
-    expect(fake.createdBookings[0], <String, dynamic>{
-      'publication_id': 'pub_t',
-      'item_quantities': {'pit_src_dosa': 2},
-    });
-    expect(fake.createdBookings[1], <String, dynamic>{
-      'publication_id': 'pub_tl',
-      'item_quantities': {'pit_src_soup': 1},
-    });
-    expect(fake.createdBookings[2], <String, dynamic>{
-      'publication_id': 'pub_m',
-      'item_quantities': {'pit_dst_dosa': 1},
-    });
-    expect(fake.createdBookings[3], <String, dynamic>{
-      'publication_id': 'pub_ml',
-      'item_quantities': {'pit_dst_soup': 1},
-    });
-    for (final call in fake.createdBookings) {
-      expect(call.containsKey('beneficiary_employee_id'), isFalse);
-    }
+      // One POST per (date, meal) — ascending date, Breakfast before Lunch —
+      // each carrying that date's own publication and item ids, no prices
+      // and no beneficiary.
+      expect(fake.createdBookings, hasLength(4));
+      expect(fake.createdBookings[0], <String, dynamic>{
+        'publication_id': 'pub_t',
+        'item_quantities': {'pit_src_dosa': 2},
+      });
+      expect(fake.createdBookings[1], <String, dynamic>{
+        'publication_id': 'pub_tl',
+        'item_quantities': {'pit_src_soup': 1},
+      });
+      expect(fake.createdBookings[2], <String, dynamic>{
+        'publication_id': 'pub_m',
+        'item_quantities': {'pit_dst_dosa': 1},
+      });
+      expect(fake.createdBookings[3], <String, dynamic>{
+        'publication_id': 'pub_ml',
+        'item_quantities': {'pit_dst_soup': 1},
+      });
+      for (final call in fake.createdBookings) {
+        expect(call.containsKey('beneficiary_employee_id'), isFalse);
+      }
 
-    // Success view.
-    expect(find.byKey(const Key('booking_results')), findsOneWidget);
-    expect(find.text('4 meals booked successfully!'), findsOneWidget);
-    expect(find.byKey(const Key('booking_done')), findsOneWidget);
+      // Success view.
+      expect(find.byKey(const Key('booking_results')), findsOneWidget);
+      expect(find.text('4 meals booked successfully!'), findsOneWidget);
+      expect(find.byKey(const Key('booking_done')), findsOneWidget);
 
-    // Done closes the sheet and every selection is booked (cleared).
-    await tester.tap(find.byKey(const Key('booking_done')));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
-      'Estimated total ₹0.00',
-    );
-  });
-
-  testWidgets(
-      'a failed booking keeps its selections and a retry re-submits only '
-      'what failed', (tester) async {
-    final today = _today();
-    final tomorrow = today.add(const Duration(days: 1));
-    final fake = _FakeFoodService()
-      ..menusByDate = {
-        _dateKey(today): [_pub('pub_t', 'BREAKFAST', [_srcDosa])],
-        _dateKey(tomorrow): [_pub('pub_m', 'BREAKFAST', [_dstDosa])],
-      };
-    await _openWithTwoDates(tester, fake);
-
-    await _selectBreakfastQty(tester, 1); // today
-    await _tapDateChip(tester, _dateKey(tomorrow));
-    await tester.pumpAndSettle();
-    await _selectBreakfastQty(tester, 1); // tomorrow
-    await _tapDateChip(tester, _dateKey(today));
-    await tester.pumpAndSettle();
-
-    // Tomorrow's booking fails; today's succeeds.
-    fake.bookingResults = {
-      'pub_m': {
-        'success': false,
-        'error': 'Meal already booked for this date',
-      },
-    };
-
-    await _openReview(tester);
-    await _confirmBooking(tester);
-
-    expect(fake.createdBookings, hasLength(2));
-    expect(fake.createdBookings[0]['publication_id'], 'pub_t');
-    expect(fake.createdBookings[1]['publication_id'], 'pub_m');
-    expect(find.byKey(const Key('booking_results')), findsOneWidget);
-    expect(
-      find.byKey(Key('booking_ok_${_dateKey(today)}_BREAKFAST')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(Key('booking_err_${_dateKey(tomorrow)}_BREAKFAST')),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('Meal already booked for this date'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('1 of 2 booked'), findsOneWidget);
-
-    // Close: only tomorrow's selection remains (today was booked).
-    await _closeSheet(tester);
-    expect(
-      tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
-      'Estimated total ₹30.00',
-    );
-
-    // Retry: exactly the failed publication is re-submitted, nothing else.
-    await _openReview(tester);
-    await _confirmBooking(tester);
-    expect(fake.createdBookings, hasLength(3));
-    expect(fake.createdBookings[2]['publication_id'], 'pub_m');
-    expect(
-      find.byKey(Key('booking_ok_${_dateKey(today)}_BREAKFAST')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(Key('booking_err_${_dateKey(tomorrow)}_BREAKFAST')),
-      findsOneWidget,
-    );
-    expect(find.textContaining('0 of 1 booked'), findsOneWidget);
-
-    // Server recovers: the remaining selection books on the next try.
-    fake.bookingResults = {};
-    await _closeSheet(tester);
-    await _openReview(tester);
-    await _confirmBooking(tester);
-    expect(fake.createdBookings, hasLength(4));
-    expect(find.text('1 meal booked successfully!'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('booking_done')));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
-      'Estimated total ₹0.00',
-    );
-  });
+      // Done closes the sheet and every selection is booked (cleared).
+      await tester.tap(find.byKey(const Key('booking_done')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
+        'Estimated total ₹0.00',
+      );
+    },
+  );
 
   testWidgets(
-      'a total failure surfaces the service error and preserves the '
-      'selection', (tester) async {
-    final today = _today();
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ])
-      ..bookingResults = {
-        'pub_t': {
+    'a failed booking keeps its selections and a retry re-submits only '
+    'what failed',
+    (tester) async {
+      final today = _today();
+      final tomorrow = today.add(const Duration(days: 1));
+      final fake = _FakeFoodService()
+        ..menusByDate = {
+          _dateKey(today): [
+            _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+          ],
+          _dateKey(tomorrow): [
+            _pub('pub_m', 'BREAKFAST', [_dstDosa]),
+          ],
+        };
+      await _openWithTwoDates(tester, fake);
+
+      await _selectBreakfastQty(tester, 1); // today
+      await _tapDateChip(tester, _dateKey(tomorrow));
+      await tester.pumpAndSettle();
+      await _selectBreakfastQty(tester, 1); // tomorrow
+      await _tapDateChip(tester, _dateKey(today));
+      await tester.pumpAndSettle();
+
+      // Tomorrow's booking fails; today's succeeds.
+      fake.bookingResults = {
+        'pub_m': {
           'success': false,
-          'error': 'Quantity must be between 1 and 100.',
+          'error': 'Meal already booked for this date',
         },
       };
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+
+      await _openReview(tester);
+      await _confirmBooking(tester);
+
+      expect(fake.createdBookings, hasLength(2));
+      expect(fake.createdBookings[0]['publication_id'], 'pub_t');
+      expect(fake.createdBookings[1]['publication_id'], 'pub_m');
+      expect(find.byKey(const Key('booking_results')), findsOneWidget);
+      expect(
+        find.byKey(Key('booking_ok_${_dateKey(today)}_BREAKFAST')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(Key('booking_err_${_dateKey(tomorrow)}_BREAKFAST')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Meal already booked for this date'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('1 of 2 booked'), findsOneWidget);
+
+      // Close: only tomorrow's selection remains (today was booked).
+      await _closeSheet(tester);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
+        'Estimated total ₹30.00',
+      );
+
+      // Retry: exactly the failed publication is re-submitted, nothing else.
+      await _openReview(tester);
+      await _confirmBooking(tester);
+      expect(fake.createdBookings, hasLength(3));
+      expect(fake.createdBookings[2]['publication_id'], 'pub_m');
+      expect(
+        find.byKey(Key('booking_ok_${_dateKey(today)}_BREAKFAST')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(Key('booking_err_${_dateKey(tomorrow)}_BREAKFAST')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('0 of 1 booked'), findsOneWidget);
+
+      // Server recovers: the remaining selection books on the next try.
+      fake.bookingResults = {};
+      await _closeSheet(tester);
+      await _openReview(tester);
+      await _confirmBooking(tester);
+      expect(fake.createdBookings, hasLength(4));
+      expect(find.text('1 meal booked successfully!'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('booking_done')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
+        'Estimated total ₹0.00',
+      );
+    },
+  );
+
+  testWidgets('a total failure surfaces the service error and preserves the '
+      'selection', (tester) async {
+    final today = _today();
+    final fake =
+        _FakeFoodService(
+            menus: [
+              _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+            ],
+          )
+          ..bookingResults = {
+            'pub_t': {
+              'success': false,
+              'error': 'Quantity must be between 1 and 100.',
+            },
+          };
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectBreakfastQty(tester, 1);
@@ -1505,15 +1555,16 @@ void main() {
     await _closeSheet(tester);
   });
 
-  testWidgets('confirm is disabled while a submission is in flight',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ]);
-    fake.bookingGate = Completer<void>();
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('confirm is disabled while a submission is in flight', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+      ],
     );
+    fake.bookingGate = Completer<void>();
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectBreakfastQty(tester, 1);
@@ -1535,15 +1586,16 @@ void main() {
     expect(find.byKey(const Key('booking_done')), findsOneWidget);
   });
 
-  testWidgets('a selected meal with no quantities is never submitted',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-      _pub('pub_tl', 'LUNCH', [_srcSoup]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('a selected meal with no quantities is never submitted', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+        _pub('pub_tl', 'LUNCH', [_srcSoup]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Breakfast is toggled on but nothing is ordered from it; Lunch ×1.
@@ -1566,57 +1618,64 @@ void main() {
   // ---------------------------------------------------------------------
 
   testWidgets(
-      'selection screen starts with the pill tabs — no gradient banner',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ]);
-    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
-    await tester.pumpAndSettle();
+    'selection screen starts with the pill tabs — no gradient banner',
+    (tester) async {
+      final fake = _FakeFoodService(
+        menus: [
+          _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+        ],
+      );
+      await tester.pumpWidget(
+        _wrap(FoodBookingBuilderScreen(foodService: fake)),
+      );
+      await tester.pumpAndSettle();
 
-    // The blue "Food / Meal Booking" banner is gone; the ordering interface
-    // starts with the Order Food / My Bookings pill tabs.
-    expect(find.text('Food / Meal Booking'), findsNothing);
-    expect(
-      find.text('Order your daily meal from the office menu'),
-      findsNothing,
-    );
-    final tabsTop = tester.getTopLeft(find.text('Order Food')).dy;
-    expect(tabsTop, lessThan(80));
-    expect(
-      tabsTop,
-      lessThan(tester.getTopLeft(find.text('Breakfast')).dy),
-    );
+      // The blue "Food / Meal Booking" banner is gone; the ordering interface
+      // starts with the Order Food / My Bookings pill tabs.
+      expect(find.text('Food / Meal Booking'), findsNothing);
+      expect(
+        find.text('Order your daily meal from the office menu'),
+        findsNothing,
+      );
+      final tabsTop = tester.getTopLeft(find.text('Order Food')).dy;
+      expect(tabsTop, lessThan(80));
+      expect(tabsTop, lessThan(tester.getTopLeft(find.text('Breakfast')).dy));
 
-    // The mode selector is gone.
-    expect(find.byKey(const Key('selection_mode')), findsNothing);
-    expect(find.text('Customize per date'), findsNothing);
-    expect(find.text('Same across dates'), findsNothing);
-    expect(find.byKey(const Key('apply_common')), findsNothing);
-  });
-
-  testWidgets(
-      'Order Food and My Bookings tabs are shown; My Bookings opens history',
-      (tester) async {
-    final fake = _FakeFoodService();
-    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Order Food'), findsOneWidget);
-    expect(find.text('My Bookings'), findsOneWidget);
-
-    // My Bookings navigates to the Food bookings screen.
-    await tester.tap(find.text('My Bookings'));
-    await tester.pumpAndSettle();
-    expect(find.text('My meal bookings'), findsOneWidget);
-  });
+      // The mode selector is gone.
+      expect(find.byKey(const Key('selection_mode')), findsNothing);
+      expect(find.text('Customize per date'), findsNothing);
+      expect(find.text('Same across dates'), findsNothing);
+      expect(find.byKey(const Key('apply_common')), findsNothing);
+    },
+  );
 
   testWidgets(
-      'cart summary shows the items added and the estimated total',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ]);
+    'Order Food and My Bookings tabs are shown; My Bookings opens history',
+    (tester) async {
+      final fake = _FakeFoodService();
+      await tester.pumpWidget(
+        _wrap(FoodBookingBuilderScreen(foodService: fake)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Order Food'), findsOneWidget);
+      expect(find.text('My Bookings'), findsOneWidget);
+
+      // My Bookings navigates to the Food bookings screen.
+      await tester.tap(find.text('My Bookings'));
+      await tester.pumpAndSettle();
+      expect(find.text('My meal bookings'), findsOneWidget);
+    },
+  );
+
+  testWidgets('cart summary shows the items added and the estimated total', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+      ],
+    );
     await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
@@ -1641,9 +1700,11 @@ void main() {
   });
 
   testWidgets('cart summary updates when a quantity changes', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ]);
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+      ],
+    );
     await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
@@ -1674,9 +1735,11 @@ void main() {
   });
 
   testWidgets('Review Order button opens the review sheet', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ]);
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+      ],
+    );
     await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
@@ -1687,14 +1750,16 @@ void main() {
     expect(find.text('Review your order'), findsOneWidget);
   });
 
-  testWidgets('date section shows the Choose a date heading and date cards',
-      (tester) async {
-    final fake =
-        _FakeFoodService(menus: [_pub('pub_b', 'BREAKFAST', [_dosa])]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('date section shows the Choose a date heading and date cards', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Choose a date'), findsOneWidget);
@@ -1707,18 +1772,18 @@ void main() {
     expect(find.text('${_today().day}'), findsOneWidget);
   });
 
-  testWidgets('already-booked Breakfast is marked and disabled',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_c', 'LUNCH', [_idli]),
-    ], bookingData: [
-      _booking(_dateKey(_today()), 'BREAKFAST', 'CONFIRMED'),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('already-booked Breakfast is marked and disabled', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_c', 'LUNCH', [_idli]),
+      ],
+      bookingData: [_booking(_dateKey(_today()), 'BREAKFAST', 'CONFIRMED')],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Already booked for this date'), findsOneWidget);
@@ -1726,27 +1791,23 @@ void main() {
     // The booked Breakfast item shows its Booked badge and no Add control;
     // Lunch can still be ordered.
     expect(find.text('Booked'), findsOneWidget);
-    expect(
-      _mealControls(tester, 'Breakfast', Icons.add_rounded),
-      findsNothing,
-    );
+    expect(_mealControls(tester, 'Breakfast', Icons.add_rounded), findsNothing);
     await _selectMealQty(tester, 'Lunch', 1);
     expect(_cartSummary(tester), '1 item added');
     expect(find.text('Booked'), findsOneWidget);
   });
 
   testWidgets('already-booked Lunch does not block Dinner', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_c', 'LUNCH', [_idli]),
-      _pub('pub_d', 'DINNER', [_soup]),
-    ], bookingData: [
-      _booking(_dateKey(_today()), 'LUNCH', 'CONFIRMED'),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_c', 'LUNCH', [_idli]),
+        _pub('pub_d', 'DINNER', [_soup]),
+      ],
+      bookingData: [_booking(_dateKey(_today()), 'LUNCH', 'CONFIRMED')],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Already booked for this date'), findsOneWidget);
@@ -1757,17 +1818,16 @@ void main() {
   });
 
   testWidgets('already-booked Dinner does not block Breakfast', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_c', 'LUNCH', [_idli]),
-      _pub('pub_d', 'DINNER', [_soup]),
-    ], bookingData: [
-      _booking(_dateKey(_today()), 'DINNER', 'CONFIRMED'),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_c', 'LUNCH', [_idli]),
+        _pub('pub_d', 'DINNER', [_soup]),
+      ],
+      bookingData: [_booking(_dateKey(_today()), 'DINNER', 'CONFIRMED')],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Already booked for this date'), findsOneWidget);
@@ -1777,17 +1837,15 @@ void main() {
     expect(_cartSummary(tester), '1 item added');
   });
 
-  testWidgets('cancelled bookings do not block new bookings',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ], bookingData: [
-      _booking(_dateKey(_today()), 'BREAKFAST', 'CANCELLED'),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('cancelled bookings do not block new bookings', (tester) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
+      bookingData: [_booking(_dateKey(_today()), 'BREAKFAST', 'CANCELLED')],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Already booked for this date'), findsNothing);
@@ -1797,16 +1855,20 @@ void main() {
   });
 
   testWidgets('bookings on other dates do not interfere', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ], bookingData: [
-      _booking(_dateKey(_today().add(const Duration(days: 1))),
-          'BREAKFAST', 'CONFIRMED'),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
+      bookingData: [
+        _booking(
+          _dateKey(_today().add(const Duration(days: 1))),
+          'BREAKFAST',
+          'CONFIRMED',
+        ),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Already booked for this date'), findsNothing);
@@ -1815,18 +1877,18 @@ void main() {
     expect(_cartSummary(tester), '1 item added');
   });
 
-  testWidgets('already-booked meals are excluded from submission',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_c', 'LUNCH', [_idli]),
-    ], bookingData: [
-      _booking(_dateKey(_today()), 'BREAKFAST', 'CONFIRMED'),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('already-booked meals are excluded from submission', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_c', 'LUNCH', [_idli]),
+      ],
+      bookingData: [_booking(_dateKey(_today()), 'BREAKFAST', 'CONFIRMED')],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Already booked for this date'), findsOneWidget);
@@ -1841,29 +1903,29 @@ void main() {
   });
 
   testWidgets('booking status fetch error is shown', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ]);
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
+    );
     fake.bookingError = 'Booking status unavailable';
 
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Booking status unavailable'), findsOneWidget);
   });
 
-  testWidgets(
-      'booking status is refreshed after a successful submission',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ]);
-
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('booking status is refreshed after a successful submission', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+      ],
     );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
     expect(fake.fetchBookingsCalls, 1);
 
@@ -1881,12 +1943,12 @@ void main() {
 
   testWidgets('meal sections stay in Breakfast, Lunch, Dinner order and '
       'unpublished ones show an empty message', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_d', 'DINNER', [_soup]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_d', 'DINNER', [_soup]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // All three sections are always present, in a fixed reading order.
@@ -1902,12 +1964,12 @@ void main() {
   });
 
   testWidgets('clearing the cart asks for confirmation first', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectBreakfastQty(tester, 1);
@@ -1944,14 +2006,15 @@ void main() {
     expect(_dateChip(_dateKey(_today())), findsOneWidget);
   });
 
-  testWidgets('Review Order keeps its label and points forward',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('Review Order keeps its label and points forward', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
     await _selectBreakfastQty(tester, 1);
 
@@ -1966,15 +2029,16 @@ void main() {
   // Stage 7.3B — sticky cart counts only valid (qty > 0) combinations
   // ---------------------------------------------------------------------
 
-  testWidgets('a meal selected with no items is not counted in the cart',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_l', 'LUNCH', [_soup]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('a meal selected with no items is not counted in the cart', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_l', 'LUNCH', [_soup]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Breakfast toggled on, nothing ordered from it.
@@ -1984,16 +2048,17 @@ void main() {
     expect(_reviewOrderEnabled(tester), isFalse);
   });
 
-  testWidgets('one valid meal plus zero-quantity meals counts as one',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_l', 'LUNCH', [_soup]),
-      _pub('pub_d', 'DINNER', [_idli]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('one valid meal plus zero-quantity meals counts as one', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_l', 'LUNCH', [_soup]),
+        _pub('pub_d', 'DINNER', [_idli]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Breakfast and Dinner are selected with no items; Lunch has one.
@@ -2019,13 +2084,13 @@ void main() {
   });
 
   testWidgets('two valid meals count as two', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_l', 'LUNCH', [_soup]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_l', 'LUNCH', [_soup]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectMealQty(tester, 'Breakfast', 1);
@@ -2044,11 +2109,14 @@ void main() {
     expect(fake.createdBookings, hasLength(2));
   });
 
-  testWidgets('the same meal on two dates counts as two combinations',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ]);
+  testWidgets('the same meal on two dates counts as two combinations', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+      ],
+    );
     await _openWithTwoDates(tester, fake);
     final tomorrow = _today().add(const Duration(days: 1));
 
@@ -2070,14 +2138,15 @@ void main() {
     expect(fake.createdBookings, hasLength(2));
   });
 
-  testWidgets('reducing the last item to zero updates the cart count',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('reducing the last item to zero updates the cart count', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectBreakfastQty(tester, 1);
@@ -2094,12 +2163,15 @@ void main() {
     expect(_reviewOrderEnabled(tester), isFalse);
   });
 
-  testWidgets('cart count matches the review cards and the Confirm label',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-      _pub('pub_tl', 'LUNCH', [_srcSoup]),
-    ]);
+  testWidgets('cart count matches the review cards and the Confirm label', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+        _pub('pub_tl', 'LUNCH', [_srcSoup]),
+      ],
+    );
     await _openWithTwoDates(tester, fake);
     final tomorrow = _today().add(const Duration(days: 1));
 
@@ -2132,15 +2204,16 @@ void main() {
   // Stage 7.7 — empty review cards and delete-affects-the-wrong-card
   // ---------------------------------------------------------------------
 
-  testWidgets('a meal published twice yields one review card and no ₹0.00',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_dinner_main', 'DINNER', [_gobi, _paneer]),
-      _pub('pub_dinner_extra', 'DINNER', [_biryani]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('a meal published twice yields one review card and no ₹0.00', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_dinner_main', 'DINNER', [_gobi, _paneer]),
+        _pub('pub_dinner_extra', 'DINNER', [_biryani]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Stage 7.8B: both Dinner publications render in the one Dinner
@@ -2173,14 +2246,19 @@ void main() {
     );
   });
 
-  testWidgets('deleting one date\'s Dinner card keeps the other date\'s',
-      (tester) async {
+  testWidgets('deleting one date\'s Dinner card keeps the other date\'s', (
+    tester,
+  ) async {
     final today = _today();
     final tomorrow = today.add(const Duration(days: 1));
     final fake = _FakeFoodService()
       ..menusByDate = {
-        _dateKey(today): [_pub('pub_d_today', 'DINNER', [_gobi])],
-        _dateKey(tomorrow): [_pub('pub_d_tmr', 'DINNER', [_paneer])],
+        _dateKey(today): [
+          _pub('pub_d_today', 'DINNER', [_gobi]),
+        ],
+        _dateKey(tomorrow): [
+          _pub('pub_d_tmr', 'DINNER', [_paneer]),
+        ],
       };
 
     await _openWithTwoDates(tester, fake);
@@ -2202,7 +2280,10 @@ void main() {
     );
 
     // Delete only today's Dinner card.
-    await _tap(tester, find.byKey(Key('review_remove_${_dateKey(today)}_DINNER')));
+    await _tap(
+      tester,
+      find.byKey(Key('review_remove_${_dateKey(today)}_DINNER')),
+    );
 
     expect(_reviewCardCount(tester), 1);
     expect(
@@ -2221,16 +2302,17 @@ void main() {
     );
   });
 
-  testWidgets('deleting Dinner leaves Breakfast and Lunch untouched',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_l', 'LUNCH', [_soup]),
-      _pub('pub_d', 'DINNER', [_idli]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('deleting Dinner leaves Breakfast and Lunch untouched', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_l', 'LUNCH', [_soup]),
+        _pub('pub_d', 'DINNER', [_idli]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectMealQty(tester, 'Breakfast', 1);
@@ -2265,15 +2347,16 @@ void main() {
     );
   });
 
-  testWidgets('removing the last item of a meal removes its review card',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_l', 'LUNCH', [_soup]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('removing the last item of a meal removes its review card', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_l', 'LUNCH', [_soup]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectMealQty(tester, 'Breakfast', 1);
@@ -2306,16 +2389,17 @@ void main() {
     );
   });
 
-  testWidgets('cart counts and totals recalculate after a card is deleted',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_l', 'LUNCH', [_soup]),
-      _pub('pub_d', 'DINNER', [_idli]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('cart counts and totals recalculate after a card is deleted', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_l', 'LUNCH', [_soup]),
+        _pub('pub_d', 'DINNER', [_idli]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectMealQty(tester, 'Breakfast', 1);
@@ -2338,14 +2422,8 @@ void main() {
       tester.widget<Text>(find.byKey(const Key('review_total'))).data,
       '₹25.50',
     );
-    expect(
-      find.text('Estimated total ₹25.50'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('1 meal · 1 item'),
-      findsOneWidget,
-    );
+    expect(find.text('Estimated total ₹25.50'), findsOneWidget);
+    expect(find.text('1 meal · 1 item'), findsOneWidget);
     expect(
       find.widgetWithText(FxPrimaryButton, 'Confirm 1 Booking'),
       findsOneWidget,
@@ -2356,14 +2434,19 @@ void main() {
     expect(_reviewOrderEnabled(tester), isTrue);
   });
 
-  testWidgets('the same meal on two dates keeps its own items and keys',
-      (tester) async {
+  testWidgets('the same meal on two dates keeps its own items and keys', (
+    tester,
+  ) async {
     final today = _today();
     final tomorrow = today.add(const Duration(days: 1));
     final fake = _FakeFoodService()
       ..menusByDate = {
-        _dateKey(today): [_pub('pub_b_t', 'BREAKFAST', [_srcDosa])],
-        _dateKey(tomorrow): [_pub('pub_b_m', 'BREAKFAST', [_dstDosa])],
+        _dateKey(today): [
+          _pub('pub_b_t', 'BREAKFAST', [_srcDosa]),
+        ],
+        _dateKey(tomorrow): [
+          _pub('pub_b_m', 'BREAKFAST', [_dstDosa]),
+        ],
       };
 
     await _openWithTwoDates(tester, fake);
@@ -2414,25 +2497,26 @@ void main() {
   // ---------------------------------------------------------------------
 
   Finder dinnerAdds() => find.descendant(
-        of: find.byKey(const Key('meal_section_DINNER')),
-        matching: find.byIcon(Icons.add_rounded),
-      );
+    of: find.byKey(const Key('meal_section_DINNER')),
+    matching: find.byIcon(Icons.add_rounded),
+  );
 
   String qtyOf(WidgetTester tester, String itemId) =>
       tester.widget<Text>(find.byKey(Key('food_booking_qty_$itemId'))).data!;
 
-  _FakeFoodService twoDinnerPubs() => _FakeFoodService(menus: [
-        _pub('pub_dinner_a', 'DINNER', [_gobi, _paneer]),
-        _pub('pub_dinner_b', 'DINNER', [_biryani, _dal]),
-      ]);
+  _FakeFoodService twoDinnerPubs() => _FakeFoodService(
+    menus: [
+      _pub('pub_dinner_a', 'DINNER', [_gobi, _paneer]),
+      _pub('pub_dinner_b', 'DINNER', [_biryani, _dal]),
+    ],
+  );
 
-  testWidgets('two Dinner publications display all four items in one section',
-      (tester) async {
+  testWidgets('two Dinner publications display all four items in one section', (
+    tester,
+  ) async {
     _setLargeViewport(tester);
     final fake = twoDinnerPubs();
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     expect(find.text('Gobi 65'), findsOneWidget);
@@ -2448,13 +2532,12 @@ void main() {
     expect(find.text('Dinner'), findsOneWidget);
   });
 
-  testWidgets('quantities are independent across the two publications',
-      (tester) async {
+  testWidgets('quantities are independent across the two publications', (
+    tester,
+  ) async {
     _setLargeViewport(tester);
     final fake = twoDinnerPubs();
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _tap(tester, dinnerAdds().at(0)); // Gobi (pub A) x1
@@ -2472,139 +2555,142 @@ void main() {
   });
 
   testWidgets(
-      'one review card holds items from both publications with the combined '
-      'total and a publication-count Confirm label', (tester) async {
-    _setLargeViewport(tester);
-    final fake = twoDinnerPubs();
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
-    await tester.pumpAndSettle();
+    'one review card holds items from both publications with the combined '
+    'total and a publication-count Confirm label',
+    (tester) async {
+      _setLargeViewport(tester);
+      final fake = twoDinnerPubs();
+      await tester.pumpWidget(
+        _wrap(FoodBookingBuilderScreen(foodService: fake)),
+      );
+      await tester.pumpAndSettle();
 
-    await _tap(tester, dinnerAdds().at(0)); // Gobi x1 (pub A)
-    await _tap(tester, dinnerAdds().at(0)); // Gobi x2
-    await _tap(tester, dinnerAdds().at(2)); // Biryani x1 (pub B)
+      await _tap(tester, dinnerAdds().at(0)); // Gobi x1 (pub A)
+      await _tap(tester, dinnerAdds().at(0)); // Gobi x2
+      await _tap(tester, dinnerAdds().at(2)); // Biryani x1 (pub B)
 
-    await _openReview(tester);
-    expect(_reviewCardCount(tester), 1);
-    expect(
-      find.byKey(Key('review_card_${_dateKey(_today())}_DINNER')),
-      findsOneWidget,
-    );
-    expect(find.text('Gobi 65 × 2'), findsOneWidget);
-    expect(find.text('Veg Biryani × 1'), findsOneWidget);
-    expect(find.text('Paneer Kadai × 1'), findsNothing);
-    expect(find.text('Dal Tadka × 1'), findsNothing);
-    expect(find.text('₹0.00'), findsNothing);
-    // 2 x 120 + 1 x 130.
-    expect(
-      tester.widget<Text>(find.byKey(const Key('review_total'))).data,
-      '₹370.00',
-    );
-    // Two publication requests will be sent, not one booking.
-    expect(
-      find.widgetWithText(FxPrimaryButton, 'Confirm 2 Bookings'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets(
-      'submission sends one POST per publication with only its own item ids',
-      (tester) async {
-    _setLargeViewport(tester);
-    final fake = twoDinnerPubs();
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
-    await tester.pumpAndSettle();
-
-    await _tap(tester, dinnerAdds().at(0)); // Gobi x1 (pub A)
-    await _tap(tester, dinnerAdds().at(2)); // Biryani x1 (pub B)
-    await _tap(tester, dinnerAdds().at(2)); // Biryani x2
-    await _tap(tester, dinnerAdds().at(3)); // Dal x1 (pub B)
-
-    await _openReview(tester);
-    await _confirmBooking(tester);
-
-    expect(fake.createdBookings, hasLength(2));
-    expect(fake.createdBookings[0], <String, dynamic>{
-      'publication_id': 'pub_dinner_a',
-      'item_quantities': {'pit_gobi': 1},
-    });
-    expect(fake.createdBookings[1], <String, dynamic>{
-      'publication_id': 'pub_dinner_b',
-      'item_quantities': {'pit_biryani': 2, 'pit_dal': 1},
-    });
-    expect(find.text('2 meals booked successfully!'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('booking_done')));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
-      'Estimated total ₹0.00',
-    );
-  });
+      await _openReview(tester);
+      expect(_reviewCardCount(tester), 1);
+      expect(
+        find.byKey(Key('review_card_${_dateKey(_today())}_DINNER')),
+        findsOneWidget,
+      );
+      expect(find.text('Gobi 65 × 2'), findsOneWidget);
+      expect(find.text('Veg Biryani × 1'), findsOneWidget);
+      expect(find.text('Paneer Kadai × 1'), findsNothing);
+      expect(find.text('Dal Tadka × 1'), findsNothing);
+      expect(find.text('₹0.00'), findsNothing);
+      // 2 x 120 + 1 x 130.
+      expect(
+        tester.widget<Text>(find.byKey(const Key('review_total'))).data,
+        '₹370.00',
+      );
+      // Two publication requests will be sent, not one booking.
+      expect(
+        find.widgetWithText(FxPrimaryButton, 'Confirm 2 Bookings'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets(
-      'partial failure retains only the failed publication\'s selections',
-      (tester) async {
+    'submission sends one POST per publication with only its own item ids',
+    (tester) async {
+      _setLargeViewport(tester);
+      final fake = twoDinnerPubs();
+      await tester.pumpWidget(
+        _wrap(FoodBookingBuilderScreen(foodService: fake)),
+      );
+      await tester.pumpAndSettle();
+
+      await _tap(tester, dinnerAdds().at(0)); // Gobi x1 (pub A)
+      await _tap(tester, dinnerAdds().at(2)); // Biryani x1 (pub B)
+      await _tap(tester, dinnerAdds().at(2)); // Biryani x2
+      await _tap(tester, dinnerAdds().at(3)); // Dal x1 (pub B)
+
+      await _openReview(tester);
+      await _confirmBooking(tester);
+
+      expect(fake.createdBookings, hasLength(2));
+      expect(fake.createdBookings[0], <String, dynamic>{
+        'publication_id': 'pub_dinner_a',
+        'item_quantities': {'pit_gobi': 1},
+      });
+      expect(fake.createdBookings[1], <String, dynamic>{
+        'publication_id': 'pub_dinner_b',
+        'item_quantities': {'pit_biryani': 2, 'pit_dal': 1},
+      });
+      expect(find.text('2 meals booked successfully!'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('booking_done')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
+        'Estimated total ₹0.00',
+      );
+    },
+  );
+
+  testWidgets(
+    'partial failure retains only the failed publication\'s selections',
+    (tester) async {
+      _setLargeViewport(tester);
+      final fake = twoDinnerPubs()
+        ..bookingResults = {
+          'pub_dinner_b': {'success': false, 'error': 'Kitchen closed'},
+        };
+      await tester.pumpWidget(
+        _wrap(FoodBookingBuilderScreen(foodService: fake)),
+      );
+      await tester.pumpAndSettle();
+
+      await _tap(tester, dinnerAdds().at(0)); // Gobi (pub A) succeeds
+      await _tap(tester, dinnerAdds().at(2)); // Biryani (pub B) fails
+
+      await _openReview(tester);
+      await _confirmBooking(tester);
+
+      expect(fake.createdBookings, hasLength(2));
+      // Results identify each publication separately.
+      expect(
+        find.byKey(Key('booking_ok_${_dateKey(_today())}_DINNER_pub_dinner_a')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          Key('booking_err_${_dateKey(_today())}_DINNER_pub_dinner_b'),
+        ),
+        findsOneWidget,
+      );
+      // The result cards name each publication by its own items and outcome.
+      expect(find.textContaining('Dinner · Gobi 65'), findsOneWidget);
+      expect(find.text('Booked'), findsOneWidget);
+      expect(find.textContaining('Dinner · Veg Biryani'), findsOneWidget);
+      expect(find.text('Kitchen closed'), findsOneWidget);
+      expect(find.textContaining('1 of 2 booked'), findsOneWidget);
+
+      await _closeSheet(tester);
+      // Only the failed publication's Biryani remains selected.
+      expect(
+        tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
+        'Estimated total ₹130.00',
+      );
+      await _openReview(tester);
+      expect(_reviewCardCount(tester), 1);
+      expect(find.text('Veg Biryani × 1'), findsOneWidget);
+      expect(find.text('Gobi 65 × 1'), findsNothing);
+    },
+  );
+
+  testWidgets('retry never resubmits an already-successful publication', (
+    tester,
+  ) async {
     _setLargeViewport(tester);
     final fake = twoDinnerPubs()
       ..bookingResults = {
         'pub_dinner_b': {'success': false, 'error': 'Kitchen closed'},
       };
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
-    await tester.pumpAndSettle();
-
-    await _tap(tester, dinnerAdds().at(0)); // Gobi (pub A) succeeds
-    await _tap(tester, dinnerAdds().at(2)); // Biryani (pub B) fails
-
-    await _openReview(tester);
-    await _confirmBooking(tester);
-
-    expect(fake.createdBookings, hasLength(2));
-    // Results identify each publication separately.
-    expect(
-      find.byKey(
-          Key('booking_ok_${_dateKey(_today())}_DINNER_pub_dinner_a')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(
-          Key('booking_err_${_dateKey(_today())}_DINNER_pub_dinner_b')),
-      findsOneWidget,
-    );
-    // The result cards name each publication by its own items and outcome.
-    expect(find.textContaining('Dinner · Gobi 65'), findsOneWidget);
-    expect(find.text('Booked'), findsOneWidget);
-    expect(find.textContaining('Dinner · Veg Biryani'), findsOneWidget);
-    expect(find.text('Kitchen closed'), findsOneWidget);
-    expect(find.textContaining('1 of 2 booked'), findsOneWidget);
-
-    await _closeSheet(tester);
-    // Only the failed publication's Biryani remains selected.
-    expect(
-      tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
-      'Estimated total ₹130.00',
-    );
-    await _openReview(tester);
-    expect(_reviewCardCount(tester), 1);
-    expect(find.text('Veg Biryani × 1'), findsOneWidget);
-    expect(find.text('Gobi 65 × 1'), findsNothing);
-  });
-
-  testWidgets('retry never resubmits an already-successful publication',
-      (tester) async {
-    _setLargeViewport(tester);
-    final fake = twoDinnerPubs()
-      ..bookingResults = {
-        'pub_dinner_b': {'success': false, 'error': 'Kitchen closed'},
-      };
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _tap(tester, dinnerAdds().at(0)); // Gobi (pub A)
@@ -2640,45 +2726,51 @@ void main() {
   });
 
   testWidgets(
-      'booking one Dinner publication does not block the other publication',
-      (tester) async {
-    _setLargeViewport(tester);
-    final fake = twoDinnerPubs()
-      ..bookingData = [
-        _booking(_dateKey(_today()), 'DINNER', 'CONFIRMED',
-            publicationId: 'pub_dinner_a'),
-      ];
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
-    await tester.pumpAndSettle();
+    'booking one Dinner publication does not block the other publication',
+    (tester) async {
+      _setLargeViewport(tester);
+      final fake = twoDinnerPubs()
+        ..bookingData = [
+          _booking(
+            _dateKey(_today()),
+            'DINNER',
+            'CONFIRMED',
+            publicationId: 'pub_dinner_a',
+          ),
+        ];
+      await tester.pumpWidget(
+        _wrap(FoodBookingBuilderScreen(foodService: fake)),
+      );
+      await tester.pumpAndSettle();
 
-    // The meal is not fully booked: pub B stays orderable, pub A's items
-    // render as Booked without steppers.
-    expect(find.text('Already booked for this date'), findsNothing);
-    expect(find.text('Booked'), findsNWidgets(2));
-    expect(find.byKey(const Key('food_booking_qty_pit_gobi')), findsNothing);
-    expect(dinnerAdds(), findsNWidgets(2));
+      // The meal is not fully booked: pub B stays orderable, pub A's items
+      // render as Booked without steppers.
+      expect(find.text('Already booked for this date'), findsNothing);
+      expect(find.text('Booked'), findsNWidgets(2));
+      expect(find.byKey(const Key('food_booking_qty_pit_gobi')), findsNothing);
+      expect(dinnerAdds(), findsNWidgets(2));
 
-    await _tap(tester, dinnerAdds().at(0)); // Biryani (pub B) x1
-    expect(qtyOf(tester, 'pit_biryani'), '1');
-    expect(_cartSummary(tester), '1 item added');
+      await _tap(tester, dinnerAdds().at(0)); // Biryani (pub B) x1
+      expect(qtyOf(tester, 'pit_biryani'), '1');
+      expect(_cartSummary(tester), '1 item added');
 
-    await _openReview(tester);
-    expect(_reviewCardCount(tester), 1);
-    expect(find.text('Veg Biryani × 1'), findsOneWidget);
-    expect(find.text('Gobi 65 × 1'), findsNothing);
+      await _openReview(tester);
+      expect(_reviewCardCount(tester), 1);
+      expect(find.text('Veg Biryani × 1'), findsOneWidget);
+      expect(find.text('Gobi 65 × 1'), findsNothing);
 
-    await _confirmBooking(tester);
-    expect(fake.createdBookings, hasLength(1));
-    expect(fake.createdBookings[0], <String, dynamic>{
-      'publication_id': 'pub_dinner_b',
-      'item_quantities': {'pit_biryani': 1},
-    });
-  });
+      await _confirmBooking(tester);
+      expect(fake.createdBookings, hasLength(1));
+      expect(fake.createdBookings[0], <String, dynamic>{
+        'publication_id': 'pub_dinner_b',
+        'item_quantities': {'pit_biryani': 1},
+      });
+    },
+  );
 
-  testWidgets('multi-date and multi-meal selections stay independent',
-      (tester) async {
+  testWidgets('multi-date and multi-meal selections stay independent', (
+    tester,
+  ) async {
     _setLargeViewport(tester);
     final today = _today();
     final tomorrow = today.add(const Duration(days: 1));
@@ -2740,16 +2832,17 @@ void main() {
     );
   });
 
-  testWidgets('a duplicated item id across publications is counted once',
-      (tester) async {
+  testWidgets('a duplicated item id across publications is counted once', (
+    tester,
+  ) async {
     _setLargeViewport(tester);
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_dinner_a', 'DINNER', [_gobi, _paneer]),
-      _pub('pub_dinner_b', 'DINNER', [_gobi, _biryani]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_dinner_a', 'DINNER', [_gobi, _paneer]),
+        _pub('pub_dinner_b', 'DINNER', [_gobi, _biryani]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Same publication item id in both publications: rendered once.
@@ -2789,12 +2882,12 @@ void main() {
       isAvailable: true,
       dietaryType: 'NON_VEG',
     );
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [withDescription, nonVegItem]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [withDescription, nonVegItem]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Every item card carries a dietary mark (veg / non-veg) — web parity.
@@ -2812,8 +2905,9 @@ void main() {
     expect(find.byIcon(Icons.remove_rounded), findsOneWidget);
   });
 
-  testWidgets('long item descriptions clamp to two lines and expand on tap',
-      (tester) async {
+  testWidgets('long item descriptions clamp to two lines and expand on tap', (
+    tester,
+  ) async {
     const longDescription =
         'Slow-cooked black lentils simmered overnight with tomato, ginger, '
         'garlic and a gentle blend of warming spices, finished with butter '
@@ -2828,12 +2922,12 @@ void main() {
       isAvailable: true,
       dietaryType: 'VEG',
     );
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_l', 'LUNCH', [longItem]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_l', 'LUNCH', [longItem]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     final desc = find.text(longDescription);
@@ -2854,26 +2948,28 @@ void main() {
     expect(tester.widget<Text>(desc).maxLines, 2);
   });
 
-  testWidgets('successful results show the booking meta and box code card',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ])
-      ..bookingResults = {
-        'pub_t': {
-          'success': true,
-          'data': const FoodBooking(
-            id: 'bk_12345678',
-            status: 'CONFIRMED',
-            totalAmount: '25.50',
-            boxCode: 'AB12',
-            items: [FoodBookingItem(itemName: 'Masala Dosa', quantity: 1)],
-          ),
-        },
-      };
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+  testWidgets('successful results show the booking meta and box code card', (
+    tester,
+  ) async {
+    final fake =
+        _FakeFoodService(
+            menus: [
+              _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+            ],
+          )
+          ..bookingResults = {
+            'pub_t': {
+              'success': true,
+              'data': const FoodBooking(
+                id: 'bk_12345678',
+                status: 'CONFIRMED',
+                totalAmount: '25.50',
+                boxCode: 'AB12',
+                items: [FoodBookingItem(itemName: 'Masala Dosa', quantity: 1)],
+              ),
+            },
+          };
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectBreakfastQty(tester, 1);
@@ -2899,16 +2995,91 @@ void main() {
     );
   });
 
-  testWidgets('Retry failed re-submits only the failed meal', (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-    ])
-      ..bookingResults = {
-        'pub_t': {'success': false, 'error': 'Kitchen closed'},
-      };
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('employee prepaid result offers payment for a pending booking', (
+    tester,
+  ) async {
+    final fake =
+        _FakeFoodService(
+            menus: [
+              _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+            ],
+          )
+          ..bookingResults = {
+            'pub_t': {
+              'success': true,
+              'data': const FoodBooking(
+                id: 'bk_pay_1',
+                status: 'PENDING_PAYMENT',
+                payerType: 'EMPLOYEE',
+                totalAmount: '25.50',
+                items: [FoodBookingItem(itemName: 'Masala Dosa', quantity: 1)],
+              ),
+            },
+          };
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
+    await tester.pumpAndSettle();
+
+    await _selectBreakfastQty(tester, 1);
+    await _openReview(tester);
+    await _confirmBooking(tester);
+
+    expect(find.text('Complete payment to confirm your meal.'), findsOneWidget);
+    expect(find.text('Payment required'), findsOneWidget);
+    expect(find.byKey(const Key('pay_booking_bk_pay_1')), findsOneWidget);
+    expect(
+      find.byKey(const Key('pay_section_booking_bk_pay_1')),
+      findsOneWidget,
     );
+  });
+
+  testWidgets('company-paid result explains that no payment is needed', (
+    tester,
+  ) async {
+    final fake =
+        _FakeFoodService(
+            menus: [
+              _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+            ],
+          )
+          ..bookingResults = {
+            'pub_t': {
+              'success': true,
+              'data': const FoodBooking(
+                id: 'bk_company_1',
+                status: 'CONFIRMED',
+                payerType: 'COMPANY',
+                totalAmount: '25.50',
+                items: [FoodBookingItem(itemName: 'Masala Dosa', quantity: 1)],
+              ),
+            },
+          };
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
+    await tester.pumpAndSettle();
+
+    await _selectBreakfastQty(tester, 1);
+    await _openReview(tester);
+    await _confirmBooking(tester);
+
+    expect(find.text('Your company pays for these meals.'), findsOneWidget);
+    expect(find.text('Paid by company'), findsOneWidget);
+    expect(find.byKey(const Key('pay_booking_bk_company_1')), findsNothing);
+    expect(
+      find.byKey(const Key('pay_section_booking_bk_company_1')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Retry failed re-submits only the failed meal', (tester) async {
+    final fake =
+        _FakeFoodService(
+            menus: [
+              _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+            ],
+          )
+          ..bookingResults = {
+            'pub_t': {'success': false, 'error': 'Kitchen closed'},
+          };
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     await _selectBreakfastQty(tester, 1);
@@ -2938,14 +3109,14 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-      _pub('pub_l', 'LUNCH', [_idli]),
-      _pub('pub_d', 'DINNER', [_soup]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+        _pub('pub_l', 'LUNCH', [_idli]),
+        _pub('pub_d', 'DINNER', [_soup]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Build a full-week order: every date × every meal (21 combinations).
@@ -2983,14 +3154,15 @@ void main() {
     }
   });
 
-  testWidgets('a review card can drop a single item and keep the rest',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa, _idli]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('a review card can drop a single item and keep the rest', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa, _idli]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Two items in one meal: Masala Dosa ×1 and Idli ×1.
@@ -3016,7 +3188,8 @@ void main() {
     await _tap(
       tester,
       find.byKey(
-          Key('review_item_remove_${_dateKey(_today())}_BREAKFAST_pit_2')),
+        Key('review_item_remove_${_dateKey(_today())}_BREAKFAST_pit_2'),
+      ),
     );
     expect(find.text('Idli × 1'), findsNothing);
     expect(find.text('Masala Dosa × 1'), findsOneWidget);
@@ -3030,7 +3203,8 @@ void main() {
     await _tap(
       tester,
       find.byKey(
-          Key('review_item_remove_${_dateKey(_today())}_BREAKFAST_pit_1')),
+        Key('review_item_remove_${_dateKey(_today())}_BREAKFAST_pit_1'),
+      ),
     );
     expect(_reviewCardCount(tester), 0);
     expect(
@@ -3039,14 +3213,13 @@ void main() {
     );
   });
 
-  testWidgets('a review item quantity can be typed and nudged',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ]);
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
+  testWidgets('a review item quantity can be typed and nudged', (tester) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
     );
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // Dosa ×3 on the order page (3 × ₹25.50 = ₹76.50).
@@ -3061,8 +3234,7 @@ void main() {
     // Type the exact quantity: 3 → 2, no stepping required.
     await _tap(
       tester,
-      find.byKey(
-          Key('review_item_edit_${_dateKey(_today())}_BREAKFAST_pit_1')),
+      find.byKey(Key('review_item_edit_${_dateKey(_today())}_BREAKFAST_pit_1')),
     );
     await tester.enterText(
       find.descendant(
@@ -3083,14 +3255,14 @@ void main() {
     // Nudge with the stepper: + then −.
     await _tap(
       tester,
-      find.byKey(
-          Key('review_item_plus_${_dateKey(_today())}_BREAKFAST_pit_1')),
+      find.byKey(Key('review_item_plus_${_dateKey(_today())}_BREAKFAST_pit_1')),
     );
     expect(find.text('Masala Dosa × 3'), findsOneWidget);
     await _tap(
       tester,
       find.byKey(
-          Key('review_item_minus_${_dateKey(_today())}_BREAKFAST_pit_1')),
+        Key('review_item_minus_${_dateKey(_today())}_BREAKFAST_pit_1'),
+      ),
     );
     expect(find.text('Masala Dosa × 2'), findsOneWidget);
     expect(
@@ -3102,7 +3274,8 @@ void main() {
     await _tap(
       tester,
       find.byKey(
-          Key('review_item_minus_${_dateKey(_today())}_BREAKFAST_pit_1')),
+        Key('review_item_minus_${_dateKey(_today())}_BREAKFAST_pit_1'),
+      ),
     );
     expect(find.text('Masala Dosa × 1'), findsOneWidget);
 
@@ -3111,7 +3284,8 @@ void main() {
     await _tap(
       tester,
       find.byKey(
-          Key('review_item_minus_${_dateKey(_today())}_BREAKFAST_pit_1')),
+        Key('review_item_minus_${_dateKey(_today())}_BREAKFAST_pit_1'),
+      ),
     );
     expect(find.text('Masala Dosa × 1'), findsNothing);
     expect(_reviewCardCount(tester), 0);
@@ -3121,34 +3295,36 @@ void main() {
     );
   });
 
-  testWidgets('each meal heading shows its delivery window timing',
-      (tester) async {
-    final fake = _FakeFoodService(menus: [
-      _pub('pub_b', 'BREAKFAST', [_dosa]),
-    ])
-      ..windows = const [
-        ActiveDeliveryWindow(
-          officeId: 'OFF1',
-          mealType: 'BREAKFAST',
-          windowStart: '08:00:00',
-          windowEnd: '09:30:00',
-        ),
-        ActiveDeliveryWindow(
-          officeId: 'OFF1',
-          mealType: 'LUNCH',
-          windowStart: '2026-01-01T12:30:00',
-          windowEnd: '2026-01-01T14:00:00',
-        ),
-        ActiveDeliveryWindow(
-          officeId: 'OFF1',
-          mealType: 'DINNER',
-          windowStart: '19:30',
-          windowEnd: '20:30',
-        ),
-      ];
-    await tester.pumpWidget(
-      _wrap(FoodBookingBuilderScreen(foodService: fake)),
-    );
+  testWidgets('each meal heading shows its delivery window timing', (
+    tester,
+  ) async {
+    final fake =
+        _FakeFoodService(
+            menus: [
+              _pub('pub_b', 'BREAKFAST', [_dosa]),
+            ],
+          )
+          ..windows = const [
+            ActiveDeliveryWindow(
+              officeId: 'OFF1',
+              mealType: 'BREAKFAST',
+              windowStart: '08:00:00',
+              windowEnd: '09:30:00',
+            ),
+            ActiveDeliveryWindow(
+              officeId: 'OFF1',
+              mealType: 'LUNCH',
+              windowStart: '2026-01-01T12:30:00',
+              windowEnd: '2026-01-01T14:00:00',
+            ),
+            ActiveDeliveryWindow(
+              officeId: 'OFF1',
+              mealType: 'DINNER',
+              windowStart: '19:30',
+              windowEnd: '20:30',
+            ),
+          ];
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
     await tester.pumpAndSettle();
 
     // All three meal headings carry their delivery window timing.

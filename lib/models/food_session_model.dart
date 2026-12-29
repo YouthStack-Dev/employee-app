@@ -61,6 +61,12 @@ class FoodSession {
 
   bool get canCancel => hasPermission('food_booking.cancel');
 
+  bool get canCreatePayment => hasPermission('food_payment.create');
+
+  bool get canReadPayment => hasPermission('food_payment.read');
+
+  bool get canReconcilePayment => hasPermission('food_payment.reconcile');
+
   FoodSession copyWith({
     String? userId,
     String? userType,

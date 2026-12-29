@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../constants/app_theme.dart';
 
 /// Soft elevated card — surfaceContainerLowest with branded soft shadow.
@@ -164,9 +165,9 @@ class _FxSuccessBannerState extends State<FxSuccessBanner> {
                 widget.message,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: FxText.body(color: FxColors.onPrimary).copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: FxText.body(
+                  color: FxColors.onPrimary,
+                ).copyWith(fontWeight: FontWeight.w600),
               ),
             ),
           ],
@@ -234,20 +235,33 @@ class FxPrimaryButton extends StatelessWidget {
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2.4, color: FxColors.onPrimary),
+                        strokeWidth: 2.4,
+                        color: FxColors.onPrimary,
+                      ),
                     )
                   : Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (leadingIcon != null) ...[
-                          Icon(leadingIcon, color: FxColors.onPrimary, size: 18),
+                          Icon(
+                            leadingIcon,
+                            color: FxColors.onPrimary,
+                            size: 18,
+                          ),
                           const SizedBox(width: 8),
                         ],
-                        Text(label, style: FxText.title(color: FxColors.onPrimary)),
+                        Text(
+                          label,
+                          style: FxText.title(color: FxColors.onPrimary),
+                        ),
                         if (trailingIcon != null) ...[
                           const SizedBox(width: 8),
-                          Icon(trailingIcon, color: FxColors.onPrimary, size: 18),
+                          Icon(
+                            trailingIcon,
+                            color: FxColors.onPrimary,
+                            size: 18,
+                          ),
                         ],
                       ],
                     ),
@@ -328,7 +342,11 @@ class FxSosButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.emergency_rounded, color: FxColors.onError, size: 16),
+            const Icon(
+              Icons.emergency_rounded,
+              color: FxColors.onError,
+              size: 16,
+            ),
             const SizedBox(width: 6),
             Text(label, style: FxText.titleSm(color: FxColors.onError)),
           ],
@@ -354,7 +372,9 @@ class FxGlassHeader extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
-          padding: padding.copyWith(top: padding.top + MediaQuery.of(context).padding.top),
+          padding: padding.copyWith(
+            top: padding.top + MediaQuery.of(context).padding.top,
+          ),
           decoration: const BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
@@ -390,10 +410,7 @@ class FxPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: FxRadii.pill,
-      ),
+      decoration: BoxDecoration(color: background, borderRadius: FxRadii.pill),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -418,7 +435,8 @@ class _PulsingDot extends StatefulWidget {
   State<_PulsingDot> createState() => _PulsingDotState();
 }
 
-class _PulsingDotState extends State<_PulsingDot> with SingleTickerProviderStateMixin {
+class _PulsingDotState extends State<_PulsingDot>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1200),
@@ -579,7 +597,9 @@ class FxSegmented extends StatelessWidget {
                 duration: const Duration(milliseconds: 180),
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: selected ? FxColors.surfaceContainerLowest : Colors.transparent,
+                  color: selected
+                      ? FxColors.surfaceContainerLowest
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: selected ? FxShadows.soft : null,
                 ),
@@ -587,7 +607,9 @@ class FxSegmented extends StatelessWidget {
                   child: Text(
                     labels[i],
                     style: FxText.titleSm(
-                      color: selected ? FxColors.primary : FxColors.onSurfaceVariant,
+                      color: selected
+                          ? FxColors.primary
+                          : FxColors.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -611,6 +633,8 @@ class FxTextField extends StatelessWidget {
   final VoidCallback? onSuffixTap;
   final bool obscure;
   final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
+  final TextInputAction? textInputAction;
   final int? maxLines;
   final int? maxLength;
   final ValueChanged<String>? onChanged;
@@ -629,6 +653,8 @@ class FxTextField extends StatelessWidget {
     this.onSuffixTap,
     this.obscure = false,
     this.keyboardType,
+    this.inputFormatters,
+    this.textInputAction,
     this.maxLines = 1,
     this.maxLength,
     this.onChanged,
@@ -650,10 +676,14 @@ class FxTextField extends StatelessWidget {
         ],
         Container(
           decoration: BoxDecoration(
-            color: errorText != null ? FxColors.onError : FxColors.surfaceContainerLow,
+            color: errorText != null
+                ? FxColors.onError
+                : FxColors.surfaceContainerLow,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: errorText != null ? FxColors.error.withOpacity(0.5) : Colors.transparent,
+              color: errorText != null
+                  ? FxColors.error.withOpacity(0.5)
+                  : Colors.transparent,
             ),
           ),
           child: TextField(
@@ -661,6 +691,8 @@ class FxTextField extends StatelessWidget {
             controller: controller,
             obscureText: obscure,
             keyboardType: keyboardType,
+            inputFormatters: inputFormatters,
+            textInputAction: textInputAction,
             maxLines: obscure ? 1 : maxLines,
             maxLength: maxLength,
             readOnly: readOnly,
@@ -681,16 +713,27 @@ class FxTextField extends StatelessWidget {
               prefixIcon: prefixIcon != null
                   ? Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: Icon(prefixIcon, color: FxColors.onSurfaceVariant, size: 20),
+                      child: Icon(
+                        prefixIcon,
+                        color: FxColors.onSurfaceVariant,
+                        size: 20,
+                      ),
                     )
                   : null,
-              prefixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 0),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 48,
+                minHeight: 0,
+              ),
               suffixIcon: suffixIcon != null
                   ? GestureDetector(
                       onTap: onSuffixTap,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: Icon(suffixIcon, color: FxColors.onSurfaceVariant, size: 20),
+                        child: Icon(
+                          suffixIcon,
+                          color: FxColors.onSurfaceVariant,
+                          size: 20,
+                        ),
                       ),
                     )
                   : null,
@@ -701,8 +744,12 @@ class FxTextField extends StatelessWidget {
         if (errorText != null)
           Padding(
             padding: const EdgeInsets.only(left: 4, top: 6),
-            child: Text(errorText!,
-                style: FxText.bodySm(color: FxColors.error).copyWith(fontWeight: FontWeight.w600)),
+            child: Text(
+              errorText!,
+              style: FxText.bodySm(
+                color: FxColors.error,
+              ).copyWith(fontWeight: FontWeight.w600),
+            ),
           ),
       ],
     );
@@ -724,7 +771,12 @@ class FxBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + MediaQuery.of(context).padding.bottom),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        12 + MediaQuery.of(context).padding.bottom,
+      ),
       decoration: const BoxDecoration(
         color: FxColors.surfaceContainerLowest,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -742,7 +794,9 @@ class FxBottomNav extends StatelessWidget {
               duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
-                color: selected ? FxColors.surfaceContainerLow : Colors.transparent,
+                color: selected
+                    ? FxColors.surfaceContainerLow
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Column(

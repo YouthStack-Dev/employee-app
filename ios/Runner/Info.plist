@@ -29,6 +29,14 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>tel</string>
+		<string>upi</string>
+		<string>tez</string>
+		<string>phonepe</string>
+		<string>paytmmp</string>
+		<string>gpay</string>
+		<string>credpay</string>
+		<string>bhim</string>
+		<string>amazonpay</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
