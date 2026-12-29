@@ -60,6 +60,7 @@ class ApiConstants {
   static const String foodPublishedMenus = '/api/v1/menus/published';
   static const String foodMenuAvailability = '/api/v1/menus/availability';
   static const String foodBookings = '/api/v1/bookings';
+  static const String foodPaymentCheckout = '/api/v1/payments/checkout';
   static const String foodDeliveryWindowsActive =
       '/api/v1/food-config/delivery-windows/active';
 

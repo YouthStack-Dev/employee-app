@@ -654,6 +654,54 @@ void main() {
       },
     );
 
+    test('createPaymentGroup sends all booking ids in one checkout', () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<String, dynamic>{
+          'id': 'pay_group',
+          'booking_id': 'bk_1',
+          'booking_ids': <dynamic>['bk_1', 'bk_2'],
+          'payment_session_id': 'session_group',
+          'amount': '240.00',
+          'currency': 'INR',
+          'status': 'PENDING',
+        }),
+      ]);
+
+      final result = await _serviceWith(adapter).createPaymentGroup(
+        bookingIds: const ['bk_1', 'bk_2'],
+        customerPhone: '+91 98765 43210',
+        idempotencyKey: 'group-key-123',
+      );
+
+      expect(result['success'], isTrue);
+      final payment = result['data'] as FoodPayment;
+      expect(payment.coversMultipleBookings, isTrue);
+      expect(payment.coveredBookingIds, ['bk_1', 'bk_2']);
+      expect(jsonDecode(adapter.capturedBodies.single!), {
+        'booking_ids': ['bk_1', 'bk_2'],
+        'customer_phone': '9876543210',
+      });
+      expect(
+        adapter.capturedHeaders.single['Idempotency-Key'],
+        'group-key-123',
+      );
+    });
+
+    test(
+      'createPaymentGroup rejects an empty booking list without a network call',
+      () async {
+        final adapter = _QueueAdapter([_ResponseSpec(<String, dynamic>{})]);
+
+        final result = await _serviceWith(adapter).createPaymentGroup(
+          bookingIds: const [' ', ''],
+          customerPhone: '9876543210',
+        );
+
+        expect(result['success'], isFalse);
+        expect(adapter.callCount, 0);
+      },
+    );
+
     test('createPayment returns the MealFleet error code', () async {
       final adapter = _QueueAdapter([
         _ResponseSpec(<String, dynamic>{

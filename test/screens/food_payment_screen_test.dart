@@ -16,6 +16,10 @@ class _PaymentFakeService implements FoodService {
     'success': false,
     'error': 'not used',
   };
+  Map<String, dynamic> createPaymentGroupResult = {
+    'success': false,
+    'error': 'not used',
+  };
   Map<String, dynamic> fetchPaymentResult = {
     'success': false,
     'error': 'not used',
@@ -27,6 +31,8 @@ class _PaymentFakeService implements FoodService {
   FoodBooking? refreshedBooking;
 
   int createPaymentCalls = 0;
+  int createPaymentGroupCalls = 0;
+  List<String>? capturedGroupBookingIds;
   int fetchPaymentCalls = 0;
   int reconcilePaymentCalls = 0;
   int fetchBookingCalls = 0;
@@ -116,6 +122,19 @@ class _PaymentFakeService implements FoodService {
     capturedPhone = customerPhone;
     capturedIdempotencyKey = idempotencyKey;
     return createPaymentResult;
+  }
+
+  @override
+  Future<Map<String, dynamic>> createPaymentGroup({
+    required List<String> bookingIds,
+    required String customerPhone,
+    String? idempotencyKey,
+  }) async {
+    createPaymentGroupCalls++;
+    capturedGroupBookingIds = List<String>.from(bookingIds);
+    capturedPhone = customerPhone;
+    capturedIdempotencyKey = idempotencyKey;
+    return createPaymentGroupResult;
   }
 
   @override

@@ -301,6 +301,21 @@ class FoodApiService {
     return FoodPayment.fromJson(data);
   }
 
+  /// POST /api/v1/payments/checkout — one hosted checkout for multiple
+  /// pending bookings from the same vendor.
+  Future<FoodPayment> createPaymentGroup({
+    required List<String> bookingIds,
+    required String customerPhone,
+    required String idempotencyKey,
+  }) async {
+    final data = await _postObject(
+      ApiConstants.foodPaymentCheckout,
+      data: {'booking_ids': bookingIds, 'customer_phone': customerPhone},
+      headers: {'Idempotency-Key': idempotencyKey},
+    );
+    return FoodPayment.fromJson(data);
+  }
+
   /// GET /api/v1/payments/{id} — payment status (for post-checkout polling).
   Future<FoodPayment> fetchPayment(String paymentId) async {
     final data = await _getObject(ApiConstants.foodPayment(paymentId));

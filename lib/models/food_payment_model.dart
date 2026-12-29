@@ -11,6 +11,7 @@
 class FoodPayment {
   final String? id;
   final String? bookingId;
+  final List<String> bookingIds;
   final String? gatewayCode;
   final String? gatewayOrderId;
   final String? paymentSessionId;
@@ -26,6 +27,7 @@ class FoodPayment {
   const FoodPayment({
     this.id,
     this.bookingId,
+    this.bookingIds = const <String>[],
     this.gatewayCode,
     this.gatewayOrderId,
     this.paymentSessionId,
@@ -43,6 +45,12 @@ class FoodPayment {
     return FoodPayment(
       id: json['id']?.toString(),
       bookingId: json['booking_id']?.toString(),
+      bookingIds: json['booking_ids'] is List
+          ? (json['booking_ids'] as List)
+                .map((id) => id.toString())
+                .where((id) => id.trim().isNotEmpty)
+                .toList(growable: false)
+          : const <String>[],
       gatewayCode: json['gateway_code']?.toString(),
       gatewayOrderId: json['gateway_order_id']?.toString(),
       paymentSessionId: json['payment_session_id']?.toString(),
@@ -67,9 +75,20 @@ class FoodPayment {
 
   bool get hasUsableCheckout => (paymentSessionId ?? '').trim().isNotEmpty;
 
+  /// All bookings covered by this payment, including legacy single-booking
+  /// payments whose server response has no `booking_ids` array.
+  List<String> get coveredBookingIds {
+    if (bookingIds.isNotEmpty) return bookingIds;
+    final id = (bookingId ?? '').trim();
+    return id.isEmpty ? const <String>[] : <String>[id];
+  }
+
+  bool get coversMultipleBookings => coveredBookingIds.length > 1;
+
   FoodPayment copyWith({
     String? id,
     String? bookingId,
+    List<String>? bookingIds,
     String? gatewayCode,
     String? gatewayOrderId,
     String? paymentSessionId,
@@ -85,6 +104,7 @@ class FoodPayment {
     return FoodPayment(
       id: id ?? this.id,
       bookingId: bookingId ?? this.bookingId,
+      bookingIds: bookingIds ?? this.bookingIds,
       gatewayCode: gatewayCode ?? this.gatewayCode,
       gatewayOrderId: gatewayOrderId ?? this.gatewayOrderId,
       paymentSessionId: paymentSessionId ?? this.paymentSessionId,

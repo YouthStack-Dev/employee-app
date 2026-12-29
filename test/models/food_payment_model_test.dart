@@ -7,6 +7,7 @@ void main() {
       final payment = FoodPayment.fromJson(<String, dynamic>{
         'id': 'pay_1',
         'booking_id': 'bk_1',
+        'booking_ids': <dynamic>['bk_1', 'bk_2'],
         'gateway_code': 'CASHFREE',
         'gateway_order_id': 'mf_order_1',
         'payment_session_id': 'session_1',
@@ -22,6 +23,9 @@ void main() {
 
       expect(payment.id, 'pay_1');
       expect(payment.bookingId, 'bk_1');
+      expect(payment.bookingIds, ['bk_1', 'bk_2']);
+      expect(payment.coversMultipleBookings, isTrue);
+      expect(payment.coveredBookingIds, ['bk_1', 'bk_2']);
       expect(payment.gatewayCode, 'CASHFREE');
       expect(payment.gatewayOrderId, 'mf_order_1');
       expect(payment.paymentSessionId, 'session_1');

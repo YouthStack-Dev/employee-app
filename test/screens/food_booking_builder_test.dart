@@ -7,6 +7,7 @@ import 'package:employee_flutter/models/food_config_model.dart';
 import 'package:employee_flutter/models/food_menu_model.dart';
 import 'package:employee_flutter/models/food_session_model.dart';
 import 'package:employee_flutter/screens/food_booking_builder_screen.dart';
+import 'package:employee_flutter/screens/food_group_payment_screen.dart';
 import 'package:employee_flutter/screens/food_menu_screen.dart';
 import 'package:employee_flutter/screens/food_payment_screen.dart';
 import 'package:employee_flutter/services/food_service.dart';
@@ -161,6 +162,13 @@ class _FakeFoodService implements FoodService {
   @override
   Future<Map<String, dynamic>> createPayment({
     required String bookingId,
+    required String customerPhone,
+    String? idempotencyKey,
+  }) async => {'success': false, 'error': 'not used'};
+
+  @override
+  Future<Map<String, dynamic>> createPaymentGroup({
+    required List<String> bookingIds,
     required String customerPhone,
     String? idempotencyKey,
   }) async => {'success': false, 'error': 'not used'};
@@ -3050,6 +3058,54 @@ void main() {
       expect(find.byKey(const Key('pay_booking_bk_pay_1')), findsOneWidget);
     },
   );
+
+  testWidgets('multiple prepaid meals open one combined payment', (
+    tester,
+  ) async {
+    final breakfast = _pub('pub_b', 'BREAKFAST', [
+      _dosa,
+    ]).copyWith(vendorId: 'vendor_1');
+    final lunch = _pub('pub_l', 'LUNCH', [
+      _soup,
+    ]).copyWith(vendorId: 'vendor_1');
+    final fake = _FakeFoodService(menus: [breakfast, lunch])
+      ..bookingResults = {
+        'pub_b': {
+          'success': true,
+          'data': const FoodBooking(
+            id: 'bk_group_1',
+            vendorId: 'vendor_1',
+            status: 'PENDING_PAYMENT',
+            payerType: 'EMPLOYEE',
+            totalAmount: '25.50',
+            items: [FoodBookingItem(itemName: 'Masala Dosa', quantity: 1)],
+          ),
+        },
+        'pub_l': {
+          'success': true,
+          'data': const FoodBooking(
+            id: 'bk_group_2',
+            vendorId: 'vendor_1',
+            status: 'PENDING_PAYMENT',
+            payerType: 'EMPLOYEE',
+            totalAmount: '25.50',
+            items: [FoodBookingItem(itemName: 'Tomato Soup', quantity: 1)],
+          ),
+        },
+      };
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
+    await tester.pumpAndSettle();
+
+    await _selectMealQty(tester, 'Breakfast', 1);
+    await _selectMealQty(tester, 'Lunch', 1);
+    await _openReview(tester);
+    await _confirmBooking(tester);
+
+    expect(find.byType(FoodGroupPaymentScreen), findsOneWidget);
+    expect(find.byType(FoodPaymentScreen), findsNothing);
+    expect(find.text('2 meals · one payment'), findsOneWidget);
+    expect(find.text('Pay ₹51.00'), findsOneWidget);
+  });
 
   testWidgets('company-paid result explains that no payment is needed', (
     tester,

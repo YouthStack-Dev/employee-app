@@ -449,6 +449,56 @@ class FoodService {
     }
   }
 
+  /// POST /api/v1/payments/checkout — starts one Cashfree payment covering
+  /// multiple pending bookings from the same vendor. The server calculates the
+  /// total and confirms every booking together after a successful payment.
+  Future<Map<String, dynamic>> createPaymentGroup({
+    required List<String> bookingIds,
+    required String customerPhone,
+    String? idempotencyKey,
+  }) async {
+    final ids = <String>[];
+    for (final raw in bookingIds) {
+      final id = raw.trim();
+      if (id.isNotEmpty && !ids.contains(id)) ids.add(id);
+    }
+    if (ids.isEmpty) {
+      return {'success': false, 'error': 'No bookings selected for payment.'};
+    }
+    final phone = normalizeCustomerPhone(customerPhone);
+    if (!customerPhonePattern.hasMatch(phone)) {
+      return {
+        'success': false,
+        'error': 'Please enter a valid 10-digit mobile number.',
+      };
+    }
+    final key = (idempotencyKey ?? '').trim().isNotEmpty
+        ? idempotencyKey!.trim()
+        : newPaymentIdempotencyKey();
+    try {
+      final payment = await _apiService.createPaymentGroup(
+        bookingIds: ids,
+        customerPhone: phone,
+        idempotencyKey: key,
+      );
+      return {'success': true, 'data': payment};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to start the payment. Please try again.',
+        ),
+        if (FoodApiError.code(e) != null) 'code': FoodApiError.code(e),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
   /// GET /api/v1/payments/{id} — payment status, used to poll the outcome
   /// after the Cashfree checkout returns to the app.
   Future<Map<String, dynamic>> fetchPayment({required String paymentId}) async {

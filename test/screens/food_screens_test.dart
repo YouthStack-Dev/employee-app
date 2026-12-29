@@ -120,6 +120,13 @@ class _FakeFoodService implements FoodService {
   }) async => {'success': false, 'error': 'not used'};
 
   @override
+  Future<Map<String, dynamic>> createPaymentGroup({
+    required List<String> bookingIds,
+    required String customerPhone,
+    String? idempotencyKey,
+  }) async => {'success': false, 'error': 'not used'};
+
+  @override
   Future<Map<String, dynamic>> fetchPayment({
     required String paymentId,
   }) async => {'success': false, 'error': 'not used'};

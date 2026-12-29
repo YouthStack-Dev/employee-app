@@ -10,6 +10,7 @@ import '../widgets/food_ui.dart';
 import '../widgets/fx_widgets.dart';
 import '../widgets/skeletons.dart';
 import 'food_bookings_screen.dart';
+import 'food_group_payment_screen.dart';
 import 'food_payment_screen.dart';
 
 /// Multi-date, multi-meal booking builder (local selection only).
@@ -798,6 +799,67 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               }
             }
 
+            Future<void> payForGroup(List<_SubmitOutcome> group) async {
+              final bookings = [
+                for (final outcome in group)
+                  if (outcome.booking != null) outcome.booking!,
+              ];
+              if (bookings.length < 2) {
+                if (group.isNotEmpty) await payFor(group.first);
+                return;
+              }
+              final result = await _openGroupPayment(bookings);
+              if (!pageContext.mounted || result == null) return;
+
+              final updatedById = <String, FoodBooking>{
+                for (final booking in result.bookings)
+                  if ((booking.id ?? '').trim().isNotEmpty)
+                    booking.id!.trim(): booking,
+              };
+              setPageState(() {
+                outcomes = [
+                  for (final current in outcomes ?? const <_SubmitOutcome>[])
+                    if (current.booking?.id != null &&
+                        updatedById.containsKey(current.booking!.id!.trim()))
+                      current.copyWith(
+                        booking:
+                            result.succeeded &&
+                                updatedById[current.booking!.id!.trim()]!
+                                    .isPendingPayment
+                            ? updatedById[current.booking!.id!.trim()]!
+                                  .copyWith(status: 'CONFIRMED')
+                            : updatedById[current.booking!.id!.trim()]!,
+                      )
+                    else
+                      current,
+                ];
+              });
+            }
+
+            Future<void> payForUnpaid(List<_SubmitOutcome> unpaid) async {
+              if (unpaid.isEmpty) return;
+              final byVendor = <String, List<_SubmitOutcome>>{};
+              for (final outcome in unpaid) {
+                final vendorId = (outcome.booking?.vendorId ?? '').trim();
+                final key = vendorId.isEmpty ? 'unknown' : vendorId;
+                byVendor
+                    .putIfAbsent(key, () => <_SubmitOutcome>[])
+                    .add(outcome);
+              }
+              for (final group in byVendor.values) {
+                if (!pageContext.mounted) return;
+                final vendorId = (group.first.booking?.vendorId ?? '').trim();
+                if (group.length > 1 && vendorId.isNotEmpty) {
+                  await payForGroup(group);
+                } else {
+                  for (final outcome in group) {
+                    if (!pageContext.mounted) return;
+                    await payFor(outcome);
+                  }
+                }
+              }
+            }
+
             Future<void> submit() async {
               setPageState(() => submitting = true);
               final submitted = await _submitBookings();
@@ -808,13 +870,13 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               });
 
               // Employee-prepaid bookings are not confirmed yet: go straight
-              // to payment. The results page is shown only for company-paid
-              // bookings, or if the payment is cancelled/left pending.
+              // to payment. Multiple items from the same vendor share one
+              // checkout instead of creating separate payments.
               final unpaid = submitted
                   .where((o) => o.ok && (o.booking?.requiresPayment ?? false))
                   .toList(growable: false);
               if (unpaid.isNotEmpty) {
-                await payFor(unpaid.first);
+                await payForUnpaid(unpaid);
               }
             }
 
@@ -841,6 +903,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                                   ? submit
                                   : null,
                               onPay: payFor,
+                              onPayAll: payForUnpaid,
                             ),
                     ),
                   ],
@@ -876,6 +939,43 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         ..showSnackBar(
           SnackBar(
             content: const Text('Payment successful'),
+            backgroundColor: FoodColors.green600,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+    }
+    await _loadBookings(force: true);
+    return paymentResult;
+  }
+
+  /// Opens one combined payment for several pending bookings from the same
+  /// vendor and returns the refreshed booking states.
+  Future<FoodGroupPaymentResult?> _openGroupPayment(
+    List<FoodBooking> bookings,
+  ) async {
+    final result = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute(
+        builder: (_) => FoodGroupPaymentScreen(
+          bookings: bookings,
+          foodService: _foodService,
+        ),
+      ),
+    );
+    if (!mounted) return null;
+
+    FoodGroupPaymentResult? paymentResult;
+    if (result is FoodGroupPaymentResult) {
+      paymentResult = result;
+    }
+    if (paymentResult?.succeeded == true) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('Payment successful — order confirmed'),
             backgroundColor: FoodColors.green600,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
@@ -1379,11 +1479,13 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     required bool submitting,
     Future<void> Function()? onRetryFailed,
     required Future<void> Function(_SubmitOutcome outcome) onPay,
+    required Future<void> Function(List<_SubmitOutcome> outcomes) onPayAll,
   }) {
     final okCount = results.where((o) => o.ok).length;
     final failedCount = results.length - okCount;
     final allOk = failedCount == 0;
     final unpaid = _unpaidOutcomes(results);
+    final canPayAll = unpaid.length > 1 && _sameVendorOutcomes(unpaid);
     final companyPaidCount = results
         .where((o) => o.ok && (o.booking?.isCompanyPaid ?? false))
         .length;
@@ -1485,12 +1587,17 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               ),
               const SizedBox(height: 12),
               for (final outcome in results) ...[
-                _resultCard(outcome, groupCount(outcome), onPay),
+                _resultCard(
+                  outcome,
+                  groupCount(outcome),
+                  onPay,
+                  showPayButton: !canPayAll,
+                ),
                 const SizedBox(height: 8),
               ],
               if (unpaid.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                _paySection(unpaid, onPay),
+                _paySection(unpaid, onPay, onPayAll),
               ],
             ],
           ),
@@ -1532,8 +1639,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   Widget _resultCard(
     _SubmitOutcome outcome,
     int groupCount,
-    Future<void> Function(_SubmitOutcome outcome) onPay,
-  ) {
+    Future<void> Function(_SubmitOutcome outcome) onPay, {
+    required bool showPayButton,
+  }) {
     final booking = outcome.booking;
     final mealLabel = _titleCase(outcome.meal);
     final items = booking?.items ?? const <FoodBookingItem>[];
@@ -1626,7 +1734,12 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           ],
           if (outcome.ok && booking != null) ...[
             const SizedBox(height: 10),
-            _paymentStateSection(booking, outcome, onPay),
+            _paymentStateSection(
+              booking,
+              outcome,
+              onPay,
+              showPayButton: showPayButton,
+            ),
           ],
           if (outcome.ok &&
               boxCode.isNotEmpty &&
@@ -1671,8 +1784,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   Widget _paymentStateSection(
     FoodBooking booking,
     _SubmitOutcome outcome,
-    Future<void> Function(_SubmitOutcome outcome) onPay,
-  ) {
+    Future<void> Function(_SubmitOutcome outcome) onPay, {
+    required bool showPayButton,
+  }) {
     if (booking.isCancelled) return const SizedBox.shrink();
 
     if (booking.isCompanyPaid) {
@@ -1738,16 +1852,18 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             'Pay now to confirm this meal, or pay later from My Bookings.',
             style: FxText.bodySm(color: FoodColors.slate500),
           ),
-          const SizedBox(height: 8),
-          FoodOutlineButton(
-            key: Key('pay_booking_${booking.id}'),
-            label: amount.isEmpty ? 'Pay now' : 'Pay ₹$amount',
-            icon: Icons.lock_rounded,
-            borderColor: FoodColors.green200,
-            foreground: FoodColors.green700,
-            height: 38,
-            onPressed: () => onPay(outcome),
-          ),
+          if (showPayButton) ...[
+            const SizedBox(height: 8),
+            FoodOutlineButton(
+              key: Key('pay_booking_${booking.id}'),
+              label: amount.isEmpty ? 'Pay now' : 'Pay ₹$amount',
+              icon: Icons.lock_rounded,
+              borderColor: FoodColors.green200,
+              foreground: FoodColors.green700,
+              height: 38,
+              onPressed: () => onPay(outcome),
+            ),
+          ],
         ],
       );
     }
@@ -1778,12 +1894,31 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     );
   }
 
+  bool _sameVendorOutcomes(List<_SubmitOutcome> outcomes) {
+    if (outcomes.isEmpty) return false;
+    final firstVendor = (outcomes.first.booking?.vendorId ?? '').trim();
+    if (firstVendor.isEmpty) return false;
+    return outcomes.every(
+      (outcome) => (outcome.booking?.vendorId ?? '').trim() == firstVendor,
+    );
+  }
+
+  String _totalOfOutcomes(List<_SubmitOutcome> outcomes) {
+    var total = 0.0;
+    for (final outcome in outcomes) {
+      total += double.tryParse(outcome.booking?.totalAmount ?? '') ?? 0;
+    }
+    return total.toStringAsFixed(2);
+  }
+
   /// Batch-level payment shortcut when one or more created bookings are
-  /// waiting for employee payment. Each booking still gets its own checkout.
+  /// waiting for employee payment. Same-vendor items use one combined checkout.
   Widget _paySection(
     List<_SubmitOutcome> unpaid,
     Future<void> Function(_SubmitOutcome outcome) onPay,
+    Future<void> Function(List<_SubmitOutcome> outcomes) onPayAll,
   ) {
+    final canPayAll = unpaid.length > 1 && _sameVendorOutcomes(unpaid);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1802,26 +1937,40 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Each booking is paid separately. You can also pay later from '
-            'My Bookings.',
+            canPayAll
+                ? 'All selected items are included in one payment. You can '
+                      'also pay later from My Bookings.'
+                : 'Each booking is paid separately. You can also pay later '
+                      'from My Bookings.',
             style: FxText.bodySm(color: FoodColors.amber700),
           ),
           const SizedBox(height: 10),
-          for (final outcome in unpaid)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: FoodOutlineButton(
-                key: Key('pay_section_booking_${outcome.booking!.id}'),
-                label:
-                    'Pay ₹${_bookingAmount(outcome.booking!)} · '
-                    '${_labelFor(outcome.date)} · ${_titleCase(outcome.meal)}',
-                icon: Icons.lock_rounded,
-                borderColor: FoodColors.amber200,
-                foreground: FoodColors.amber800,
-                height: 40,
-                onPressed: () => onPay(outcome),
+          if (canPayAll)
+            FoodOutlineButton(
+              key: const Key('pay_all_bookings'),
+              label: 'Pay all ₹${_totalOfOutcomes(unpaid)}',
+              icon: Icons.lock_rounded,
+              borderColor: FoodColors.amber200,
+              foreground: FoodColors.amber800,
+              height: 40,
+              onPressed: () => onPayAll(unpaid),
+            )
+          else
+            for (final outcome in unpaid)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: FoodOutlineButton(
+                  key: Key('pay_section_booking_${outcome.booking!.id}'),
+                  label:
+                      'Pay ₹${_bookingAmount(outcome.booking!)} · '
+                      '${_labelFor(outcome.date)} · ${_titleCase(outcome.meal)}',
+                  icon: Icons.lock_rounded,
+                  borderColor: FoodColors.amber200,
+                  foreground: FoodColors.amber800,
+                  height: 40,
+                  onPressed: () => onPay(outcome),
+                ),
               ),
-            ),
         ],
       ),
     );
