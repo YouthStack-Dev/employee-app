@@ -639,7 +639,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
 
     final footer = <String>[
       if (total.isNotEmpty) 'Total ₹$total',
-      if (shortId.isNotEmpty) 'Booking $shortId',
+      if (shortId.isNotEmpty && !booking.requiresPayment) 'Booking $shortId',
     ].join(' · ');
 
     // Delivery window of this booking's meal, when configured.
@@ -709,7 +709,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
                   background: _fulfillmentBackground(booking.fulfillmentStatus),
                 ),
               if (paymentPill != null) paymentPill,
-              if (boxCode.isNotEmpty)
+              if (boxCode.isNotEmpty && !booking.requiresPayment)
                 FxPill(
                   text: 'Box $boxCode',
                   color: FoodColors.indigo700,

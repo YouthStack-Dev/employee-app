@@ -1580,7 +1580,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                     const SizedBox(height: 2),
                     if (outcome.ok)
                       Text(
-                        bookingId.isEmpty
+                        (booking?.requiresPayment ?? false)
+                            ? 'Payment pending · ₹${booking?.totalAmount ?? '0'}'
+                            : bookingId.isEmpty
                             ? 'Booked'
                             : 'Booking ${_shortId(bookingId)} · '
                                   '${_titleCase(booking!.status)} · '
@@ -1626,7 +1628,10 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             const SizedBox(height: 10),
             _paymentStateSection(booking, outcome, onPay),
           ],
-          if (outcome.ok && boxCode.isNotEmpty) _boxCodeCard(boxCode),
+          if (outcome.ok &&
+              boxCode.isNotEmpty &&
+              !(booking?.requiresPayment ?? false))
+            _boxCodeCard(boxCode),
         ],
       ),
     );

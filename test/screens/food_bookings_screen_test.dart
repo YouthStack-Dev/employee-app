@@ -238,6 +238,7 @@ void main() {
             status: 'PENDING_PAYMENT',
             fulfillment: null,
             payerType: 'EMPLOYEE',
+            boxCode: 'AB12',
           ),
         ],
       );
@@ -248,6 +249,8 @@ void main() {
       expect(find.byKey(const Key('pay_booking_bk1')), findsOneWidget);
       expect(find.text('Pay ₹51.00'), findsOneWidget);
       expect(find.text('Payment required'), findsOneWidget);
+      expect(find.text('Booking bk1'), findsNothing);
+      expect(find.text('Box AB12'), findsNothing);
     },
   );
 

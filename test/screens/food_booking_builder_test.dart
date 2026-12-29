@@ -3013,6 +3013,7 @@ void main() {
                   status: 'PENDING_PAYMENT',
                   payerType: 'EMPLOYEE',
                   totalAmount: '25.50',
+                  boxCode: 'AB12',
                   items: [
                     FoodBookingItem(itemName: 'Masala Dosa', quantity: 1),
                   ],
@@ -3044,6 +3045,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('booked successfully!'), findsNothing);
+      expect(find.textContaining('bk_pay_1'), findsNothing);
+      expect(find.byKey(const Key('booking_box_code')), findsNothing);
       expect(find.byKey(const Key('pay_booking_bk_pay_1')), findsOneWidget);
     },
   );
