@@ -159,8 +159,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   /// show when the meal is delivered. Failures are silent — the headings
   /// simply stay without timings.
   Future<void> _loadDeliveryWindows({String? officeId}) async {
-    final result =
-        await _foodService.fetchActiveDeliveryWindows(officeId: officeId);
+    final result = await _foodService.fetchActiveDeliveryWindows(
+      officeId: officeId,
+    );
     if (!mounted || result['success'] != true) return;
     final data = result['data'];
     if (data is! List) return;
@@ -170,9 +171,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       if (meal.isNotEmpty) windows[meal] = row;
     }
     if (windows.isEmpty && _deliveryWindows.isNotEmpty) return;
-    setState(() => _deliveryWindows
-      ..clear()
-      ..addAll(windows));
+    setState(
+      () => _deliveryWindows
+        ..clear()
+        ..addAll(windows),
+    );
   }
 
   /// Some deployments scope the effective windows by office: when the
@@ -218,11 +221,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   /// Whether every publication of [mealType] on the date handled by [sel]
   /// is already booked, so the meal as a whole can no longer be ordered.
   /// A meal with no publications is never "fully booked" here.
-  bool _isMealFullyBooked(
-    String dateKey,
-    String mealType,
-    _DateSelection sel,
-  ) {
+  bool _isMealFullyBooked(String dateKey, String mealType, _DateSelection sel) {
     if (_isBookedFor(dateKey, mealType)) return true;
     final publications = _publicationsFor(sel, mealType);
     if (publications.isEmpty) return false;
@@ -248,8 +247,10 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           }
           final serviceDate = b.serviceDate;
           final mealType = b.mealType;
-          if (serviceDate == null || serviceDate.isEmpty ||
-              mealType == null || mealType.isEmpty) {
+          if (serviceDate == null ||
+              serviceDate.isEmpty ||
+              mealType == null ||
+              mealType.isEmpty) {
             continue;
           }
           final d = DateTime.tryParse(serviceDate);
@@ -278,7 +279,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       // Keep any previously known booked keys; do not assume the
       // request succeeded or that nothing is booked.
       _bookingsLoaded = true;
-      _bookingsError = result['error']?.toString() ??
+      _bookingsError =
+          result['error']?.toString() ??
           'Unable to load your food bookings. Please try again.';
     }
   }
@@ -336,8 +338,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       sel.isLoading = true;
       sel.error = null;
     });
-    final result =
-        await _foodService.fetchPublishedMenus(serviceDate: key);
+    final result = await _foodService.fetchPublishedMenus(serviceDate: key);
     if (!mounted) return;
     setState(() {
       sel.isLoading = false;
@@ -350,7 +351,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         sel.error = null;
       } else {
         sel.menus = <MenuPublication>[];
-        sel.error = result['error']?.toString() ??
+        sel.error =
+            result['error']?.toString() ??
             'Unable to load menus. Please try again.';
       }
     });
@@ -376,16 +378,15 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     final today = _today0;
     final last = today.add(const Duration(days: 30));
     return <DateTime>[
-      for (var i = 0; i < 7; i++)
-        _weekStart.add(Duration(days: i)),
+      for (var i = 0; i < 7; i++) _weekStart.add(Duration(days: i)),
     ].where((d) => !d.isBefore(today) && !d.isAfter(last)).toList();
   }
 
   bool get _canPrevWeek => _weekStart.isAfter(_mondayOf(_today0));
 
-  bool get _canNextWeek =>
-      !_mondayOf(_today0.add(const Duration(days: 30)))
-          .isBefore(_weekStart.add(const Duration(days: 7)));
+  bool get _canNextWeek => !_mondayOf(
+    _today0.add(const Duration(days: 30)),
+  ).isBefore(_weekStart.add(const Duration(days: 7)));
 
   void _shiftWeek(int direction) {
     final next = _weekStart.add(Duration(days: 7 * direction));
@@ -395,9 +396,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       return;
     }
     if (direction > 0 &&
-        _weekStart.add(const Duration(days: 7)).isAfter(
-              _mondayOf(_today0.add(const Duration(days: 30))),
-            )) {
+        _weekStart
+            .add(const Duration(days: 7))
+            .isAfter(_mondayOf(_today0.add(const Duration(days: 30))))) {
       return;
     }
     setState(() => _weekStart = next);
@@ -467,6 +468,40 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
 
   String _money(double value) => value.toStringAsFixed(2);
 
+  /// Vegetarian / non-vegetarian indicator colors (Stage 7.9).
+  static const Color _vegColor = Color(0xFF16A34A);
+  static const Color _nonVegColor = Color(0xFFDC2626);
+
+  /// Indicator color for a raw `dietary_type`, or null when the value gives
+  /// no evidence either way. VEG / VEGETARIAN → green; NON_VEG / NON-VEG /
+  /// NONVEG → red; anything else (unknown, missing, blank) → null, so such
+  /// items never render a misleading veg/non-veg mark.
+  Color? _dietaryColor(String? dietaryType) {
+    final normalized = (dietaryType ?? '').trim().toUpperCase().replaceAll(
+      RegExp(r'[\s\-_]'),
+      '',
+    );
+    if (normalized == 'VEG' || normalized == 'VEGETARIAN') return _vegColor;
+    if (normalized == 'NONVEG') return _nonVegColor;
+    return null;
+  }
+
+  /// The square-with-dot dietary indicator in [color]: identical size,
+  /// shape and border/dot styling for veg and non-veg alike.
+  Widget _dietaryMark(Key key, Color color, {bool topAligned = false}) {
+    return Container(
+      key: key,
+      width: 14,
+      height: 14,
+      margin: EdgeInsets.only(top: topAligned ? 3 : 0),
+      decoration: BoxDecoration(
+        border: Border.all(color: color, width: 1.5),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Center(child: Icon(Icons.circle, size: 6, color: color)),
+    );
+  }
+
   int _mealIndex(String? mealType) {
     final i = _mealOrder.indexOf((mealType ?? '').toUpperCase());
     return i == -1 ? _mealOrder.length : i;
@@ -479,8 +514,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   int _comparePublications(MenuPublication a, MenuPublication b) {
     final byMeal = _mealIndex(a.mealType).compareTo(_mealIndex(b.mealType));
     if (byMeal != 0) return byMeal;
-    final byPublished =
-        (a.publishedAt ?? '').compareTo(b.publishedAt ?? '');
+    final byPublished = (a.publishedAt ?? '').compareTo(b.publishedAt ?? '');
     if (byPublished != 0) return byPublished;
     return (a.id ?? '').compareTo(b.id ?? '');
   }
@@ -513,9 +547,10 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     for (final entry in _validCombos) {
       final sel = _byDate[_dateKey(entry.key)];
       if (sel == null) continue;
-      sum += _orderedItemQuantities(sel, entry.value)
-          .values
-          .fold<int>(0, (a, b) => a + b);
+      sum += _orderedItemQuantities(
+        sel,
+        entry.value,
+      ).values.fold<int>(0, (a, b) => a + b);
     }
     return sum;
   }
@@ -529,7 +564,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     String meal,
   ) {
     final perMeal = sel.quantities[meal];
-    if (perMeal == null) return const <MapEntry<MenuPublication, PublicationItem>>[];
+    if (perMeal == null)
+      return const <MapEntry<MenuPublication, PublicationItem>>[];
     final seen = <String>{};
     final lines = <MapEntry<MenuPublication, PublicationItem>>[];
     for (final publication in _publicationsFor(sel, meal)) {
@@ -562,10 +598,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
 
   /// Publications of [meal] carrying at least one ordered item — each one
   /// becomes exactly one booking request at submission time.
-  List<MenuPublication> _bookablePublications(
-    _DateSelection sel,
-    String meal,
-  ) {
+  List<MenuPublication> _bookablePublications(_DateSelection sel, String meal) {
     final perMeal = sel.quantities[meal];
     if (perMeal == null) return const <MenuPublication>[];
     return _publicationsFor(sel, meal)
@@ -675,8 +708,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             content: const Text('Select at least one item to review.'),
             backgroundColor: FxColors.primary,
             behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
       return;
@@ -769,8 +803,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                               pageContext,
                               results,
                               submitting: submitting,
-                              onRetryFailed:
-                                  results.any((o) => !o.ok) ? submit : null,
+                              onRetryFailed: results.any((o) => !o.ok)
+                                  ? submit
+                                  : null,
                             ),
                     ),
                   ],
@@ -794,8 +829,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           TextButton.icon(
             key: const Key('review_back_to_menu'),
             onPressed: () => Navigator.pop(pageContext),
-            icon: const Icon(Icons.arrow_back_rounded,
-                size: 16, color: FoodColors.slate700),
+            icon: const Icon(
+              Icons.arrow_back_rounded,
+              size: 16,
+              color: FoodColors.slate700,
+            ),
             label: const Text('Back to menu'),
             style: TextButton.styleFrom(
               foregroundColor: FoodColors.slate700,
@@ -890,10 +928,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   ) async {
     final updated = await showDialog<int>(
       context: context,
-      builder: (dialogContext) => _EditQuantityDialog(
-        itemName: itemName,
-        current: current,
-      ),
+      builder: (dialogContext) =>
+          _EditQuantityDialog(itemName: itemName, current: current),
     );
     if (updated != null && mounted) {
       _setReviewItemQty(date, meal, itemId, updated, setPageState);
@@ -1078,8 +1114,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   }) {
     final meal = (publications.first.mealType ?? '').toUpperCase();
     final mealLabel = _titleCase(publications.first.mealType);
-    int qty(PublicationItem item) =>
-        sel.quantities[meal]?[item.id ?? ''] ?? 0;
+    int qty(PublicationItem item) => sel.quantities[meal]?[item.id ?? ''] ?? 0;
     // Lines across every publication of this meal, deduped by item id —
     // exactly what [_validCombos] counted, so the card is never empty.
     final lines = _orderedLines(sel, meal);
@@ -1129,14 +1164,18 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
-                  FoodDietaryMark(
-                    isVeg: (item.dietaryType ?? '').toUpperCase() == 'VEG',
-                  ),
-                  const SizedBox(width: 8),
+                  if (_dietaryColor(item.dietaryType) != null) ...[
+                    _dietaryMark(
+                      Key('dietary_mark_${item.id}'),
+                      _dietaryColor(item.dietaryType)!,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: GestureDetector(
                       key: Key(
-                          'review_item_edit_${dateKey}_${meal}_${item.id ?? ''}'),
+                        'review_item_edit_${dateKey}_${meal}_${item.id ?? ''}',
+                      ),
                       onTap: () => _editReviewItemQty(
                         date,
                         meal,
@@ -1153,9 +1192,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                   ),
                   _reviewStepper(
                     minusKey: Key(
-                        'review_item_minus_${dateKey}_${meal}_${item.id ?? ''}'),
+                      'review_item_minus_${dateKey}_${meal}_${item.id ?? ''}',
+                    ),
                     plusKey: Key(
-                        'review_item_plus_${dateKey}_${meal}_${item.id ?? ''}'),
+                      'review_item_plus_${dateKey}_${meal}_${item.id ?? ''}',
+                    ),
                     qty: qty(item),
                     onMinus: () => _setReviewItemQty(
                       date,
@@ -1181,13 +1222,19 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                   // drop just one of them without losing the rest.
                   IconButton(
                     key: Key(
-                        'review_item_remove_${dateKey}_${meal}_${item.id ?? ''}'),
+                      'review_item_remove_${dateKey}_${meal}_${item.id ?? ''}',
+                    ),
                     tooltip: 'Remove item',
                     padding: EdgeInsets.zero,
-                    constraints:
-                        const BoxConstraints.tightFor(width: 30, height: 30),
-                    icon: const Icon(Icons.close_rounded,
-                        size: 15, color: FoodColors.slate400),
+                    constraints: const BoxConstraints.tightFor(
+                      width: 30,
+                      height: 30,
+                    ),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 15,
+                      color: FoodColors.slate400,
+                    ),
                     onPressed: () => _removeReviewItem(
                       date,
                       meal,
@@ -1203,7 +1250,10 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Text('Subtotal ', style: FxText.bodySm(color: FoodColors.slate500)),
+              Text(
+                'Subtotal ',
+                style: FxText.bodySm(color: FoodColors.slate500),
+              ),
               Text(
                 '₹${_money(_comboSubtotal(sel, meal))}',
                 key: scopedKeys
@@ -1238,7 +1288,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             Icon(icon, size: 11, color: color),
             const SizedBox(width: 4),
           ],
-          Text(text, key: key, style: FxText.labelSm(color: color)),
+          Text(
+            text,
+            key: key,
+            style: FxText.labelSm(color: color),
+          ),
         ],
       ),
     );
@@ -1301,8 +1355,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color:
-                            allOk ? FoodColors.blue600 : FoodColors.amber500,
+                        color: allOk ? FoodColors.blue600 : FoodColors.amber500,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
@@ -1321,18 +1374,19 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                           Text(
                             allOk
                                 ? '${plural(okCount, 'meal')} booked '
-                                    'successfully!'
+                                      'successfully!'
                                 : '$okCount of ${results.length} booked',
-                            style:
-                                FxText.headlineSm(color: FoodColors.slate900),
+                            style: FxText.headlineSm(
+                              color: FoodColors.slate900,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             allOk
                                 ? 'All selected meals are confirmed. Your '
-                                    'company is billed.'
+                                      'company is billed.'
                                 : '${plural(failedCount, 'meal')} couldn\'t '
-                                    'be booked — see below.',
+                                      'be booked — see below.',
                             style: FxText.bodySm(color: FoodColors.slate600),
                           ),
                         ],
@@ -1390,14 +1444,12 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     final boxCode = (booking?.boxCode ?? '').trim();
     final bookingId = (booking?.id ?? '').trim();
     return Container(
-      key: Key(
-        () {
-          final base = outcome.ok
-              ? 'booking_ok_${_dateKey(outcome.date)}_${outcome.meal}'
-              : 'booking_err_${_dateKey(outcome.date)}_${outcome.meal}';
-          return groupCount > 1 ? '${base}_${outcome.publicationId}' : base;
-        }(),
-      ),
+      key: Key(() {
+        final base = outcome.ok
+            ? 'booking_ok_${_dateKey(outcome.date)}_${outcome.meal}'
+            : 'booking_err_${_dateKey(outcome.date)}_${outcome.meal}';
+        return groupCount > 1 ? '${base}_${outcome.publicationId}' : base;
+      }()),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: outcome.ok
@@ -1415,9 +1467,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
-                outcome.ok
-                    ? Icons.check_circle_rounded
-                    : Icons.cancel_rounded,
+                outcome.ok ? Icons.check_circle_rounded : Icons.cancel_rounded,
                 size: 16,
                 color: outcome.ok ? FoodColors.blue600 : FoodColors.rose600,
               ),
@@ -1437,8 +1487,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                         bookingId.isEmpty
                             ? 'Booked'
                             : 'Booking ${_shortId(bookingId)} · '
-                                '${_titleCase(booking!.status)} · '
-                                '₹${booking.totalAmount ?? '0'}',
+                                  '${_titleCase(booking!.status)} · '
+                                  '₹${booking.totalAmount ?? '0'}',
                         style: FxText.bodySm(color: FoodColors.slate500),
                       )
                     else
@@ -1527,8 +1577,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                     Text(
                       boxCode,
                       key: const Key('booking_box_code'),
-                      style: FxText.headlineMd(color: FoodColors.indigo900)
-                          .copyWith(letterSpacing: 3),
+                      style: FxText.headlineMd(
+                        color: FoodColors.indigo900,
+                      ).copyWith(letterSpacing: 3),
                     ),
                   ],
                 ),
@@ -1599,18 +1650,20 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         );
         final ok = result['success'] == true;
         final data = result['data'];
-        outcomes.add(_SubmitOutcome(
-          date: date,
-          meal: meal,
-          publicationId: publicationId,
-          ok: ok,
-          error: ok
-              ? null
-              : result['error']?.toString() ??
-                  'Unable to create your booking. Please try again.',
-          itemNames: itemNames.join(', '),
-          booking: data is FoodBooking ? data : null,
-        ));
+        outcomes.add(
+          _SubmitOutcome(
+            date: date,
+            meal: meal,
+            publicationId: publicationId,
+            ok: ok,
+            error: ok
+                ? null
+                : result['error']?.toString() ??
+                      'Unable to create your booking. Please try again.',
+            itemNames: itemNames.join(', '),
+            booking: data is FoodBooking ? data : null,
+          ),
+        );
         if (ok && mounted) {
           setState(() {
             // Clear only this publication's submitted quantities; sibling
@@ -1642,7 +1695,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   @override
   Widget build(BuildContext context) {
     final active = _byDate[_activeKey];
-    final loading = active == null ||
+    final loading =
+        active == null ||
         (active.isLoading && active.menus.isEmpty && active.error == null);
     final activeError = active?.error;
     final activeMenus = active?.menus ?? const <MenuPublication>[];
@@ -1784,8 +1838,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               tooltip: 'Clear selection',
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-              icon: const Icon(Icons.close_rounded,
-                  size: 18, color: FoodColors.slate400),
+              icon: const Icon(
+                Icons.close_rounded,
+                size: 18,
+                color: FoodColors.slate400,
+              ),
               onPressed: _totalQty == 0 ? null : _confirmClearCart,
             ),
             FxPrimaryButton(
@@ -1817,8 +1874,10 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             IconButton(
               key: const Key('food_builder_back'),
               tooltip: 'Back',
-              icon: const Icon(Icons.arrow_back_rounded,
-                  color: FoodColors.slate700),
+              icon: const Icon(
+                Icons.arrow_back_rounded,
+                color: FoodColors.slate700,
+              ),
               onPressed: () => Navigator.maybePop(context),
             ),
             const SizedBox(width: 4),
@@ -1868,8 +1927,10 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               IconButton(
                 key: const Key('choose_date_calendar'),
                 padding: EdgeInsets.zero,
-                constraints:
-                    const BoxConstraints.tightFor(width: 36, height: 36),
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
+                ),
                 icon: const Icon(
                   Icons.calendar_today_rounded,
                   size: 18,
@@ -1901,10 +1962,15 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               IconButton(
                 key: const Key('choose_date_prev'),
                 padding: EdgeInsets.zero,
-                constraints:
-                    const BoxConstraints.tightFor(width: 36, height: 36),
-                icon: const Icon(Icons.chevron_left_rounded,
-                    size: 18, color: FoodColors.slate600),
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
+                ),
+                icon: const Icon(
+                  Icons.chevron_left_rounded,
+                  size: 18,
+                  color: FoodColors.slate600,
+                ),
                 style: IconButton.styleFrom(
                   side: const BorderSide(color: FoodColors.slate200),
                   shape: RoundedRectangleBorder(
@@ -1925,10 +1991,15 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               IconButton(
                 key: const Key('choose_date_next'),
                 padding: EdgeInsets.zero,
-                constraints:
-                    const BoxConstraints.tightFor(width: 36, height: 36),
-                icon: const Icon(Icons.chevron_right_rounded,
-                    size: 18, color: FoodColors.slate600),
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
+                ),
+                icon: const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: FoodColors.slate600,
+                ),
                 style: IconButton.styleFrom(
                   side: const BorderSide(color: FoodColors.slate200),
                   shape: RoundedRectangleBorder(
@@ -1952,9 +2023,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             height: 88,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              children: [
-                for (final date in _weekDates) _dateCard(date),
-              ],
+              children: [for (final date in _weekDates) _dateCard(date)],
             ),
           ),
         ],
@@ -1973,13 +2042,13 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     final foreground = active
         ? Colors.white
         : hasMenus
-            ? FoodColors.slate800
-            : FoodColors.slate400;
+        ? FoodColors.slate800
+        : FoodColors.slate400;
     final muted = active
         ? Colors.white.withValues(alpha: 0.9)
         : hasMenus
-            ? FoodColors.slate500
-            : FoodColors.slate400;
+        ? FoodColors.slate500
+        : FoodColors.slate400;
     return Container(
       key: Key('date_chip_$key'),
       width: 64,
@@ -1989,15 +2058,15 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         color: active
             ? FoodColors.blue600
             : hasMenus
-                ? Colors.white
-                : FoodColors.slate50,
+            ? Colors.white
+            : FoodColors.slate50,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: active
               ? FoodColors.blue600
               : hasMenus
-                  ? FoodColors.blue200
-                  : FoodColors.slate200,
+              ? FoodColors.blue200
+              : FoodColors.slate200,
         ),
         boxShadow: active
             ? const [
@@ -2057,8 +2126,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                       color: active
                           ? Colors.white
                           : hasMenus
-                              ? FoodColors.blue500
-                              : FoodColors.slate300,
+                          ? FoodColors.blue500
+                          : FoodColors.slate300,
                     ),
                   ),
                 ],
@@ -2096,8 +2165,10 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     // Every publication of this meal, in the same order the cart, the
     // review page and submission resolve — one section per meal slot.
     final publications = _publicationsFor(_sel, mealType);
-    final itemCount =
-        publications.fold<int>(0, (sum, p) => sum + p.items.length);
+    final itemCount = publications.fold<int>(
+      0,
+      (sum, p) => sum + p.items.length,
+    );
     final window = _deliveryWindows[mealType];
     return SizedBox(
       width: double.infinity,
@@ -2146,8 +2217,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.schedule_rounded,
-                      size: 12, color: FoodColors.sky600),
+                  const Icon(
+                    Icons.schedule_rounded,
+                    size: 12,
+                    color: FoodColors.sky600,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     'Delivery ${foodClockLabel(window.windowStart)} – '
@@ -2211,7 +2285,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     final available = _isAvailable(item);
     final meal = (publication.mealType ?? '').toUpperCase();
     final qty = _qty(meal, item.id ?? '');
-    final isVeg = (item.dietaryType ?? '').toUpperCase() == 'VEG';
+    final dietaryColor = _dietaryColor(item.dietaryType);
     final description = (item.description ?? '').trim();
     final itemId = item.id ?? '';
     final descExpanded = _expandedDescriptions.contains(itemId);
@@ -2229,15 +2303,21 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           color: booked
               ? FoodColors.blue200
               : qty > 0
-                  ? FoodColors.blue300
-                  : FoodColors.slate100,
+              ? FoodColors.blue300
+              : FoodColors.slate100,
         ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          FoodDietaryMark(key: Key('veg_mark_${item.id}'), isVeg: isVeg),
-          const SizedBox(width: 10),
+          if (dietaryColor != null) ...[
+            _dietaryMark(
+              Key('dietary_mark_${item.id}'),
+              dietaryColor,
+              topAligned: true,
+            ),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2264,15 +2344,17 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                     child: Text(
                       description,
                       maxLines: descExpanded ? null : 2,
-                      overflow:
-                          descExpanded ? null : TextOverflow.ellipsis,
+                      overflow: descExpanded ? null : TextOverflow.ellipsis,
                       style: FxText.bodySm(color: FoodColors.slate500),
                     ),
                   ),
                 ],
                 if (price.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text(price, style: FxText.titleSm(color: FoodColors.slate900)),
+                  Text(
+                    price,
+                    style: FxText.titleSm(color: FoodColors.slate900),
+                  ),
                 ],
               ],
             ),
@@ -2307,7 +2389,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.add_rounded, size: 14, color: FoodColors.blue700),
+              const Icon(
+                Icons.add_rounded,
+                size: 14,
+                color: FoodColors.blue700,
+              ),
               const SizedBox(width: 4),
               Text('Add', style: FxText.titleSm(color: FoodColors.blue700)),
             ],
@@ -2376,15 +2462,15 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         color: FoodColors.rose50,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text('Unavailable', style: FxText.titleSm(color: FoodColors.rose600)),
+      child: Text(
+        'Unavailable',
+        style: FxText.titleSm(color: FoodColors.rose600),
+      ),
     );
   }
 
   /// One quantity stepper button — web parity: small blue-outlined square.
-  Widget _stepButton({
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
+  Widget _stepButton({required IconData icon, required VoidCallback onTap}) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -2428,8 +2514,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               color: FxColors.surfaceContainerLow,
               borderRadius: BorderRadius.circular(28),
             ),
-            child: const Icon(Icons.restaurant_menu_rounded,
-                color: FxColors.outline, size: 40),
+            child: const Icon(
+              Icons.restaurant_menu_rounded,
+              color: FxColors.outline,
+              size: 40,
+            ),
           ),
           const SizedBox(height: 18),
           Text('No meals published', style: FxText.headlineSm()),
@@ -2451,17 +2540,23 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline_rounded,
-                color: FxColors.error, size: 56),
+            const Icon(
+              Icons.error_outline_rounded,
+              color: FxColors.error,
+              size: 56,
+            ),
             const SizedBox(height: 12),
-            Text(error,
-                textAlign: TextAlign.center,
-                style: FxText.body(color: FxColors.error)),
+            Text(
+              error,
+              textAlign: TextAlign.center,
+              style: FxText.body(color: FxColors.error),
+            ),
             const SizedBox(height: 18),
             FxPrimaryButton(
-                label: 'Try again',
-                leadingIcon: Icons.refresh_rounded,
-                onPressed: onRetry),
+              label: 'Try again',
+              leadingIcon: Icons.refresh_rounded,
+              onPressed: onRetry,
+            ),
           ],
         ),
       ),
@@ -2472,10 +2567,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
 /// "Edit quantity" dialog for one review line. Owns its [TextEditingController]
 /// so it is disposed with the dialog, after its exit animation completes.
 class _EditQuantityDialog extends StatefulWidget {
-  const _EditQuantityDialog({
-    required this.itemName,
-    required this.current,
-  });
+  const _EditQuantityDialog({required this.itemName, required this.current});
 
   final String itemName;
   final int current;
@@ -2485,8 +2577,9 @@ class _EditQuantityDialog extends StatefulWidget {
 }
 
 class _EditQuantityDialogState extends State<_EditQuantityDialog> {
-  late final TextEditingController _controller =
-      TextEditingController(text: '${widget.current}');
+  late final TextEditingController _controller = TextEditingController(
+    text: '${widget.current}',
+  );
 
   @override
   void dispose() {
@@ -2513,11 +2606,15 @@ class _EditQuantityDialogState extends State<_EditQuantityDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Edit quantity',
-                  style: FxText.headlineSm(color: FoodColors.slate900)),
+              Text(
+                'Edit quantity',
+                style: FxText.headlineSm(color: FoodColors.slate900),
+              ),
               const SizedBox(height: 4),
-              Text(widget.itemName,
-                  style: FxText.bodySm(color: FoodColors.slate500)),
+              Text(
+                widget.itemName,
+                style: FxText.bodySm(color: FoodColors.slate500),
+              ),
               const SizedBox(height: 16),
               FxTextField(
                 key: const Key('edit_qty_field'),
