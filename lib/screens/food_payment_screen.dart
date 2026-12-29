@@ -92,6 +92,7 @@ class _FoodPaymentScreenState extends State<FoodPaymentScreen> {
 
   Timer? _pollTimer;
   int _pollAttempts = 0;
+  DateTime? _lastCheckoutReconcileAt;
 
   static const int _maxPollAttempts = 6;
   static const Duration _pollInterval = Duration(seconds: 3);
@@ -374,6 +375,45 @@ class _FoodPaymentScreenState extends State<FoodPaymentScreen> {
     });
   }
 
+  /// Called repeatedly by the open Cashfree WebView. Returns true for a
+  /// terminal SUCCEEDED or FAILED state so the checkout can close itself and
+  /// show the authoritative result without any manual confirmation button.
+  Future<bool> _verifyCheckoutPayment(String paymentId) async {
+    final now = DateTime.now();
+    final lastReconcile = _lastCheckoutReconcileAt;
+    final shouldReconcile =
+        lastReconcile == null ||
+        now.difference(lastReconcile) >= const Duration(seconds: 4);
+    if (shouldReconcile) _lastCheckoutReconcileAt = now;
+
+    final result = shouldReconcile
+        ? await _foodService.reconcilePayment(paymentId: paymentId)
+        : await _foodService.fetchPayment(paymentId: paymentId);
+    if (!mounted ||
+        result['success'] != true ||
+        result['data'] is! FoodPayment) {
+      return false;
+    }
+
+    final payment = result['data'] as FoodPayment;
+    if (payment.isSucceeded) {
+      setState(() {
+        _payment = payment;
+        _storedPaymentId = (payment.id ?? paymentId).trim();
+        _alreadyPaid = true;
+      });
+      return true;
+    }
+    if (payment.isFailed) {
+      setState(() {
+        _payment = payment;
+        _storedPaymentId = (payment.id ?? paymentId).trim();
+      });
+      return true;
+    }
+    return false;
+  }
+
   Future<void> _openCheckout(FoodPayment payment) async {
     final sessionId = (payment.paymentSessionId ?? '').trim();
     if (sessionId.isEmpty) {
@@ -385,6 +425,7 @@ class _FoodPaymentScreenState extends State<FoodPaymentScreen> {
       return;
     }
 
+    _lastCheckoutReconcileAt = null;
     setState(() {
       _stage = _PaymentStage.checkout;
       _statusError = null;
@@ -406,6 +447,9 @@ class _FoodPaymentScreenState extends State<FoodPaymentScreen> {
                 paymentSessionId: sessionId,
                 environment: payment.checkoutEnvironment ?? 'SANDBOX',
                 returnUrl: returnUrl,
+                verifyPayment: paymentId.isEmpty
+                    ? null
+                    : () => _verifyCheckoutPayment(paymentId),
               ),
             ),
           );

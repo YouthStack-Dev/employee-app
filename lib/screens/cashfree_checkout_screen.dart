@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -15,16 +17,19 @@ const String cashfreeSdkUrl = 'https://sdk.cashfree.com/js/v3/cashfree.js';
 
 /// Cashfree hosted checkout for one MealFleet payment.
 ///
-/// This is the only file that knows about Cashfree. It renders Cashfree's JS
-/// SDK (v3) inside a WebView and intercepts the MealFleet payment-return URL
-/// plus UPI app-switch links. The returned boolean is only a UI hint: the
-/// payment screen always verifies the outcome with the MealFleet API.
+/// Cashfree's mobile checkout lets the customer choose UPI, card or net
+/// banking. UPI links are handed to the installed payment app. The screen
+/// watches the payment in the background, including after returning from a
+/// UPI app, and closes automatically when the server reports a terminal
+/// payment status — no manual "I've completed the payment" step.
 class CashfreeCheckoutScreen extends StatefulWidget {
   const CashfreeCheckoutScreen({
     super.key,
     required this.paymentSessionId,
     required this.environment,
     required this.returnUrl,
+    this.verifyPayment,
+    this.verifyInterval = const Duration(seconds: 3),
   });
 
   /// The `payment_session_id` issued by the MealFleet payments API.
@@ -37,22 +42,35 @@ class CashfreeCheckoutScreen extends StatefulWidget {
   /// navigation is intercepted before the server-rendered page is loaded.
   final String returnUrl;
 
+  /// Returns true when the payment reached a terminal state (SUCCEEDED or
+  /// FAILED). Used for automatic completion detection.
+  final Future<bool> Function()? verifyPayment;
+
+  /// How often the authoritative payment status is checked while checkout is
+  /// open.
+  final Duration verifyInterval;
+
   @override
   State<CashfreeCheckoutScreen> createState() => _CashfreeCheckoutScreenState();
 }
 
-class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
+class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen>
+    with WidgetsBindingObserver {
   late final WebViewController _controller;
   bool _pageLoaded = false;
   bool _loadFailed = false;
   bool _closing = false;
+  bool _verifyInProgress = false;
+  Timer? _verifyTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.white)
+      ..setUserAgent(_mobileUserAgent)
       ..addJavaScriptChannel(
         'CashfreeCheckout',
         onMessageReceived: _handleCheckoutMessage,
@@ -61,7 +79,9 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
         NavigationDelegate(
           onNavigationRequest: _handleNavigation,
           onPageFinished: (_) {
-            if (mounted && !_closing) setState(() => _pageLoaded = true);
+            if (!mounted || _closing) return;
+            setState(() => _pageLoaded = true);
+            _checkPayment();
           },
           onWebResourceError: (error) {
             if ((error.isForMainFrame ?? true) && mounted && !_closing) {
@@ -74,11 +94,68 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
         ),
       )
       ..loadHtmlString(_checkoutHtml(), baseUrl: ApiConstants.foodBaseUrl);
+    _startPaymentVerification();
+  }
+
+  @override
+  void dispose() {
+    _verifyTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // The customer may be returning from GPay, PhonePe, Paytm or another
+      // UPI app. Check immediately instead of waiting for the next interval.
+      _checkPayment();
+    }
+  }
+
+  String get _mobileUserAgent {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 '
+          '(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+    }
+    return 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) '
+        'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 '
+        'Mobile/15E148 Safari/604.1';
   }
 
   String get _sdkMode => widget.environment.trim().toUpperCase() == 'PRODUCTION'
       ? 'production'
       : 'sandbox';
+
+  void _startPaymentVerification() {
+    if (widget.verifyPayment == null) return;
+    _verifyTimer?.cancel();
+    _verifyTimer = Timer.periodic(widget.verifyInterval, (_) {
+      _checkPayment();
+    });
+  }
+
+  Future<void> _checkPayment() async {
+    final verify = widget.verifyPayment;
+    if (verify == null || _verifyInProgress || _closing || !mounted) return;
+
+    _verifyInProgress = true;
+    try {
+      final terminal = await verify();
+      if (terminal && mounted && !_closing) {
+        _complete(true);
+      }
+    } finally {
+      _verifyInProgress = false;
+    }
+  }
+
+  void _complete(bool value) {
+    if (_closing || !mounted) return;
+    _closing = true;
+    _verifyTimer?.cancel();
+    Navigator.of(context).pop(value);
+  }
 
   bool _isReturnUrl(String url) {
     final requested = Uri.tryParse(url);
@@ -119,18 +196,16 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
     final detail = separator == -1 ? '' : raw.substring(separator + 1);
 
     if (type == 'completed') {
-      if (mounted && !_closing) {
-        _closing = true;
-        Navigator.of(context).pop(true);
-      }
+      // Cashfree reported a completed attempt. The payment screen still
+      // verifies the authoritative server status before confirming anything.
+      _complete(true);
       return;
     }
 
-    if (type == 'error' && mounted && !_closing) {
-      // The Cashfree SDK reports user cancellations and checkout errors here.
-      // Never treat them as paid — return to the payment screen, which will
-      // verify the authoritative server status.
-      if (detail.isNotEmpty) {
+    if (type == 'error') {
+      // User cancellation or a checkout error: return to the payment screen,
+      // which will show the real pending/failed state and allow a retry.
+      if (detail.isNotEmpty && mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
@@ -140,9 +215,7 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
             ),
           );
       }
-      _closing = true;
-      Navigator.of(context).pop(false);
-      return;
+      _complete(false);
     }
   }
 
@@ -151,10 +224,7 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
   ) async {
     final url = request.url;
     if (_isReturnUrl(url)) {
-      if (mounted && !_closing) {
-        _closing = true;
-        Navigator.of(context).pop(true);
-      }
+      _complete(true);
       return NavigationDecision.prevent;
     }
 
@@ -243,13 +313,10 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
       _checkoutHtml(),
       baseUrl: ApiConstants.foodBaseUrl,
     );
+    _checkPayment();
   }
 
-  void _close() {
-    if (_closing) return;
-    _closing = true;
-    Navigator.of(context).pop(false);
-  }
+  void _close() => _complete(false);
 
   @override
   Widget build(BuildContext context) {
@@ -320,7 +387,7 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
               else
                 Expanded(child: WebViewWidget(controller: _controller)),
               Container(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
                 decoration: const BoxDecoration(
                   color: Colors.white,
                   border: Border(top: BorderSide(color: FoodColors.slate100)),
@@ -329,27 +396,33 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Paying through Cashfree. If you completed the '
-                      'payment in another app, tap below — we will verify '
-                      'the status for you.',
+                      'Choose UPI, card or net banking. UPI opens your '
+                      'payment app, and this page closes automatically after '
+                      'the payment is confirmed.',
                       textAlign: TextAlign.center,
                       style: FxText.bodySm(color: FoodColors.slate500),
                     ),
-                    const SizedBox(height: 10),
-                    FxPrimaryButton(
-                      key: const Key('cashfree_checkout_done'),
-                      label: "I've completed the payment",
-                      gradient: const LinearGradient(
-                        colors: [FoodColors.blue600, FoodColors.blue700],
+                    if (widget.verifyPayment != null) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.8,
+                              color: FoodColors.blue600,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Checking payment status automatically…',
+                            style: FxText.bodySm(color: FoodColors.blue700),
+                          ),
+                        ],
                       ),
-                      boxShadow: const [],
-                      height: 48,
-                      onPressed: () {
-                        if (_closing) return;
-                        _closing = true;
-                        Navigator.of(context).pop(true);
-                      },
-                    ),
+                    ],
                   ],
                 ),
               ),
