@@ -603,7 +603,7 @@ void main() {
       expect(find.text('Lunch'), findsOneWidget);
     });
 
-    testWidgets('CONFIRMED, PENDING_PAYMENT and CANCELLED chip styling', (
+    testWidgets('confirmed and cancelled chip styling hides unpaid orders', (
       tester,
     ) async {
       final fake = _FakeFoodService(
@@ -623,11 +623,7 @@ void main() {
       expect(confirmed.color, FoodColors.blue700);
       expect(confirmed.background, FoodColors.blue100);
 
-      final pending = tester.widget<FxPill>(
-        find.widgetWithText(FxPill, 'Pending payment'),
-      );
-      expect(pending.color, FoodColors.amber700);
-      expect(pending.background, FoodColors.amber100);
+      expect(find.text('Pending payment'), findsNothing);
 
       final cancelled = tester.widget<FxPill>(
         find.widgetWithText(FxPill, 'Cancelled'),

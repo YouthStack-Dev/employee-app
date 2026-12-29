@@ -22,10 +22,8 @@ class AppErrorMessages {
         'Your organization access is currently inactive. Please contact your admin.',
 
     // OTP
-    'OTP_EXPIRED':
-        'Your OTP has expired. Please request a new one.',
-    'INVALID_OTP':
-        'That OTP doesn\'t match. Please check and enter again.',
+    'OTP_EXPIRED': 'Your OTP has expired. Please request a new one.',
+    'INVALID_OTP': 'That OTP doesn\'t match. Please check and enter again.',
     'MAX_OTP_ATTEMPTS':
         'You\'ve exceeded the maximum attempts. Please request a new OTP after 1 minute.',
     'OTP_STORAGE_FAILED':
@@ -38,14 +36,11 @@ class AppErrorMessages {
         'Your verification has expired. Please start the login process again.',
     'TENANT_ACCESS_DENIED':
         'You don\'t have access to this organization. Please select a different one or contact your admin.',
-    'ALREADY_IN_TENANT':
-        'You\'re already logged into this organization.',
+    'ALREADY_IN_TENANT': 'You\'re already logged into this organization.',
 
     // Token
-    'TOKEN_EXPIRED':
-        'Your session has expired. Please log in again.',
-    'INVALID_TOKEN':
-        'Your session is invalid. Please log in again.',
+    'TOKEN_EXPIRED': 'Your session has expired. Please log in again.',
+    'INVALID_TOKEN': 'Your session is invalid. Please log in again.',
   };
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -55,12 +50,10 @@ class AppErrorMessages {
   static const Map<String, String> booking = {
     'TENANT_ID_REQUIRED':
         'Something went wrong with your session. Please log out and log in again.',
-    'TENANT_FORBIDDEN':
-        'You don\'t have access to book for this organization.',
+    'TENANT_FORBIDDEN': 'You don\'t have access to book for this organization.',
     'EMPLOYEE_NOT_FOUND':
         'Your employee profile could not be found. Please contact your admin.',
-    'BOOKING_OWNERSHIP_FORBIDDEN':
-        'You can only manage your own bookings.',
+    'BOOKING_OWNERSHIP_FORBIDDEN': 'You can only manage your own bookings.',
     'EMPLOYEE_APP_INACTIVE':
         'Your app access has been disabled. Please contact your transport coordinator.',
     'SHIFT_NOT_FOUND':
@@ -69,8 +62,7 @@ class AppErrorMessages {
         'This shift has been deactivated. Please choose another shift.',
     'SHIFT_GENDER_MISMATCH':
         'This shift is not available for your profile. Please select another shift.',
-    'WRONG_SHIFT_LOG_TYPE':
-        'Please select a valid shift for your journey.',
+    'WRONG_SHIFT_LOG_TYPE': 'Please select a valid shift for your journey.',
     'WEEKOFF_DAY':
         'You can\'t book on your designated day off. Please select a working day.',
     'ADHOC_BOOKING_DISABLED':
@@ -79,8 +71,7 @@ class AppErrorMessages {
         'Your selected shift is outside the permitted booking time.',
     'PAST_SHIFT_TIME':
         'This shift has already started today. Please book for tomorrow or a future date.',
-    'INVALID_DATE':
-        'Please select a valid future travel date.',
+    'INVALID_DATE': 'Please select a valid future travel date.',
     'BOOKING_FROZEN':
         'Bookings are currently unavailable for the selected date.',
     'BOOKING_TOO_FAR_AHEAD':
@@ -89,32 +80,26 @@ class AppErrorMessages {
         'You have reached the maximum number of active bookings.',
     'ALREADY_BOOKED':
         'You have already booked this shift for the selected date.',
-    'NEXT_DAY_WEEKOFF':
-        'Your next-day Logout date falls on a weekly off.',
+    'NEXT_DAY_WEEKOFF': 'Your next-day Logout date falls on a weekly off.',
     'HOLIDAY_BLOCKED':
         'Booking is unavailable because the selected date is a holiday.',
-    'NOTHING_TO_BOOK':
-        'Please select at least one journey (Login or Logout).',
+    'NOTHING_TO_BOOK': 'Please select at least one journey (Login or Logout).',
     'NO_NODAL_ASSIGNMENT':
         'You don\'t have a pickup hub assigned yet. Please contact your transport coordinator.',
     'NODAL_POINT_INACTIVE':
         'Your assigned pickup hub is currently inactive. Please contact your admin.',
     'MISSING_FILTER':
         'Something went wrong loading your bookings. Please try again.',
-    'UNAUTHORIZED_BOOKING_ACCESS':
-        'You can only view your own bookings.',
+    'UNAUTHORIZED_BOOKING_ACCESS': 'You can only view your own bookings.',
     'BOOKING_NOT_FOUND':
         'This booking could not be found. It may have been removed.',
     'INVALID_BOOKING_STATUS':
         'This booking can\'t be modified in its current state.',
-    'INVALID_REBOOK_STATUS':
-        'Only cancelled bookings can be rebooked.',
+    'INVALID_REBOOK_STATUS': 'Only cancelled bookings can be rebooked.',
     'DUPLICATE_BOOKING':
         'You already have a booking for this date and shift combination.',
-    'CANCEL_REASON_REQUIRED':
-        'Please provide a reason for cancellation.',
-    'PAST_BOOKING':
-        'Past bookings cannot be cancelled.',
+    'CANCEL_REASON_REQUIRED': 'Please provide a reason for cancellation.',
+    'PAST_BOOKING': 'Past bookings cannot be cancelled.',
     'BOOKING_NOT_CANCELLABLE':
         'This booking cannot be cancelled in its current status. It may already be in progress.',
     'CANCEL_CUTOFF':
@@ -146,8 +131,7 @@ class AppErrorMessages {
         'Your app access has been disabled. Please contact your transport administrator.',
     'SHIFT_GENDER_MISMATCH':
         'This shift is not available for your profile. Please choose another shift.',
-    'INVALID_DATE':
-        'Please select a valid future travel date.',
+    'INVALID_DATE': 'Please select a valid future travel date.',
     'HOLIDAY_BLOCKED':
         'The selected date is a holiday and cannot be used for this booking change.',
     'WEEKOFF_DAY':
@@ -198,8 +182,7 @@ class AppErrorMessages {
         'This journey has already been completed. The booking cannot be modified.',
     'NO_SHOW':
         'This booking was marked as a no-show and can no longer be modified.',
-    'EXPIRED':
-        'This booking has expired and can no longer be modified.',
+    'EXPIRED': 'This booking has expired and can no longer be modified.',
     'CANCELLED':
         'This booking is cancelled. Please use rebook instead of update.',
     'REQUEST':
@@ -211,8 +194,7 @@ class AppErrorMessages {
   // ─────────────────────────────────────────────────────────────────────────
 
   static const Map<String, String> shift = {
-    'FORBIDDEN':
-        'You don\'t have access to view shifts.',
+    'FORBIDDEN': 'You don\'t have access to view shifts.',
     'TENANT_ID_REQUIRED':
         'Something went wrong. Please log out and log in again.',
     'TENANT_NOT_FOUND':
@@ -248,16 +230,13 @@ class AppErrorMessages {
   static const Map<String, String> alert = {
     'INVALID_TOKEN':
         'Your session has expired. Please log in again to use SOS.',
-    'BOOKING_NOT_FOUND':
-        'The associated booking could not be found.',
-    'ACCESS_FORBIDDEN':
-        'You can only trigger alerts for your own bookings.',
+    'BOOKING_NOT_FOUND': 'The associated booking could not be found.',
+    'ACCESS_FORBIDDEN': 'You can only trigger alerts for your own bookings.',
     'INVALID_BOOKING_DATE':
         'SOS can only be triggered for today\'s active bookings.',
     'DUPLICATE_ALERT':
         'An SOS alert is already active for this booking. Our team has been notified and is on it.',
-    'ALERT_NOT_FOUND':
-        'This alert could not be found.',
+    'ALERT_NOT_FOUND': 'This alert could not be found.',
   };
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -286,7 +265,8 @@ class AppErrorMessages {
   static String fromStatusCode(int? statusCode, {String? context}) {
     switch (statusCode) {
       case 400:
-        return context ?? 'The request couldn\'t be processed. Please check your input and try again.';
+        return context ??
+            'The request couldn\'t be processed. Please check your input and try again.';
       case 401:
         return 'Your session has expired. Please log in again.';
       case 403:
@@ -300,7 +280,7 @@ class AppErrorMessages {
       case 429:
         return 'You\'re making too many requests. Please wait a moment and try again.';
       case 500:
-        return 'Something went wrong on our end. Please try again in a moment.';
+        return 'We couldn\'t complete that request right now. Please try again.';
       case 405:
       case 502:
       case 503:
@@ -344,8 +324,7 @@ class AppErrorMessages {
       'Unable to submit your review. Please try again.';
   static const String alertFailed =
       'Unable to send SOS. If you\'re in immediate danger, please call emergency services.';
-  static const String chatFailed =
-      'Unable to load chat. Please try again.';
+  static const String chatFailed = 'Unable to load chat. Please try again.';
   static const String messageSendFailed =
       'Message not sent. Please check your connection and try again.';
   static const String announcementLoadFailed =
@@ -389,7 +368,8 @@ class AppErrorMessages {
     // 2. On auth endpoints, a 401 without a known error code means invalid
     //    credentials (per API docs) — not an expired session.
     if (feature == 'auth' && statusCode == 401) {
-      return fallback ?? 'Invalid credentials. Please check your details and try again.';
+      return fallback ??
+          'Invalid credentials. Please check your details and try again.';
     }
 
     // 3. Try status code based message
@@ -403,10 +383,10 @@ class AppErrorMessages {
 
   static String? _bookingUpdateStatusMessage(String? statusDetail) {
     if (statusDetail == null || statusDetail.trim().isEmpty) return null;
-    final normalized = statusDetail
-        .trim()
-        .toUpperCase()
-        .replaceAll(RegExp(r'[\s_-]+'), '_');
+    final normalized = statusDetail.trim().toUpperCase().replaceAll(
+      RegExp(r'[\s_-]+'),
+      '_',
+    );
     final key = normalized == 'NOSHOW' ? 'NO_SHOW' : normalized;
     return bookingUpdateStatus[key];
   }
@@ -431,8 +411,13 @@ class AppErrorMessages {
         return nodal[code];
       default:
         // Search all maps
-        return auth[code] ?? booking[code] ?? shift[code] ??
-            weekoff[code] ?? review[code] ?? alert[code] ?? nodal[code];
+        return auth[code] ??
+            booking[code] ??
+            shift[code] ??
+            weekoff[code] ??
+            review[code] ??
+            alert[code] ??
+            nodal[code];
     }
   }
 }

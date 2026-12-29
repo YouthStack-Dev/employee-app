@@ -118,8 +118,13 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     }
 
     final data = result['data'];
+    // Unpaid employee orders are intentionally not shown in My Bookings.
+    // They appear only after the server confirms the payment and booking.
     final bookings = data is List
-        ? data.whereType<FoodBooking>().toList(growable: false)
+        ? data
+              .whereType<FoodBooking>()
+              .where((booking) => !booking.isPendingPayment)
+              .toList(growable: false)
         : <FoodBooking>[];
 
     // Pull each booking's cancellation-request history (for status display).
@@ -187,6 +192,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     final upcoming = <FoodBooking>[];
     final past = <FoodBooking>[];
     for (final booking in _bookings) {
+      if (booking.isPendingPayment) continue;
       final date = _dateOf(booking);
       if (date == null) {
         undated.add(booking);

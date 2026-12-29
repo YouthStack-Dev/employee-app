@@ -236,30 +236,30 @@ void main() {
     expect(find.text('Confirmed'), findsOneWidget);
   });
 
-  testWidgets(
-    'employee prepaid pending booking exposes Pay and payment state',
-    (tester) async {
-      final service = _FakeFoodService(
-        bookings: [
-          _booking(
-            status: 'PENDING_PAYMENT',
-            fulfillment: null,
-            payerType: 'EMPLOYEE',
-            boxCode: 'AB12',
-          ),
-        ],
-      );
+  testWidgets('unpaid employee booking is hidden from My Bookings', (
+    tester,
+  ) async {
+    final service = _FakeFoodService(
+      bookings: [
+        _booking(
+          status: 'PENDING_PAYMENT',
+          fulfillment: null,
+          payerType: 'EMPLOYEE',
+          boxCode: 'AB12',
+        ),
+      ],
+    );
 
-      await tester.pumpWidget(_wrap(service));
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('pay_booking_bk1')), findsOneWidget);
-      expect(find.text('Pay ₹51.00'), findsOneWidget);
-      expect(find.text('Payment required'), findsOneWidget);
-      expect(find.text('Booking bk1'), findsNothing);
-      expect(find.text('Box AB12'), findsNothing);
-    },
-  );
+    expect(find.byKey(const Key('pay_booking_bk1')), findsNothing);
+    expect(find.text('Pay ₹51.00'), findsNothing);
+    expect(find.text('Payment required'), findsNothing);
+    expect(find.text('Booking bk1'), findsNothing);
+    expect(find.text('Box AB12'), findsNothing);
+    expect(find.text('No food orders yet'), findsOneWidget);
+  });
 
   testWidgets('company-paid booking shows payer state without Pay', (
     tester,
@@ -287,30 +287,20 @@ void main() {
     expect(find.byKey(const Key('pay_booking_bk1')), findsNothing);
   });
 
-  testWidgets('PENDING_PAYMENT cancels directly without a reason', (
-    tester,
-  ) async {
-    final service = _FakeFoodService(
-      bookings: [_booking(status: 'PENDING_PAYMENT', fulfillment: null)],
-    );
+  testWidgets(
+    'pending-payment booking cannot appear or be cancelled in My Bookings',
+    (tester) async {
+      final service = _FakeFoodService(
+        bookings: [_booking(status: 'PENDING_PAYMENT', fulfillment: null)],
+      );
 
-    await tester.pumpWidget(_wrap(service));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_wrap(service));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('cancel_booking_bk1')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Cancel booking'), findsWidgets);
-    expect(find.byKey(const Key('cancel_reason_field')), findsNothing);
-
-    await tester.tap(find.byKey(const Key('cancel_confirm')));
-    await tester.pumpAndSettle();
-
-    expect(service.cancelCalls, 1);
-    expect(service.requestCancellationCalls, 0);
-    expect(service.capturedCancelBookingId, 'bk1');
-    expect(service.fetchBookingsCalls, 2);
-  });
+      expect(find.byKey(const Key('cancel_booking_bk1')), findsNothing);
+      expect(service.cancelCalls, 0);
+    },
+  );
 
   testWidgets('CONFIRMED requires a 3+ char reason and submits cancellation '
       'request with Idempotency-Key', (tester) async {

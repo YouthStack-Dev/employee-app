@@ -129,6 +129,20 @@ const Map<String, String> foodErrorMessages = {
       "Your food vendor hasn't enabled online payments yet. Please contact the vendor.",
   'FOOD_PAYMENT_GATEWAY_ACCOUNT_UNAVAILABLE':
       "We can't verify this payment right now. Please try again.",
+  'PAYMENT_ENCRYPTION_NOT_CONFIGURED':
+      'Online payments are temporarily unavailable. Please contact support.',
+  'PAYMENT_ENCRYPTION_KEY_INVALID':
+      'Online payments are temporarily unavailable. Please contact support.',
+  'PAYMENT_CREDENTIAL_DECRYPTION_FAILED':
+      'Stored payment credentials could not be loaded. Please contact support.',
+  'PAYMENT_GATEWAY_UNAVAILABLE':
+      'The payment provider is temporarily unavailable. Please try again.',
+  'PAYMENT_GATEWAY_AUTHENTICATION_FAILED':
+      'The payment provider rejected the configured credentials. Please contact support.',
+  'PAYMENT_GATEWAY_INVALID_RESPONSE':
+      'The payment provider returned an unexpected response. Please try again.',
+  'PAYMENT_GATEWAY_ORDER_NOT_FOUND':
+      'The payment reference could not be found. Please try again.',
   'PAYMENT_RECONCILIATION_NOT_SUPPORTED':
       "This payment can't be refreshed right now. Please try again.",
   'FOOD_REFUND_NOT_FOUND': 'Refund not found.',
