@@ -3080,6 +3080,17 @@ void main() {
       expect(find.textContaining('bk_pay_1'), findsNothing);
       expect(find.byKey(const Key('booking_box_code')), findsNothing);
       expect(find.byKey(const Key('pay_booking_bk_pay_1')), findsOneWidget);
+
+      // Returning to the builder keeps the unpaid cart intact so the employee
+      // can change it or try the payment again.
+      await tester.tap(find.byKey(const Key('booking_done')));
+      await tester.pumpAndSettle();
+
+      expect(_cartSummary(tester), '1 item added');
+      expect(
+        tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
+        'Estimated total ₹25.50',
+      );
     },
   );
 

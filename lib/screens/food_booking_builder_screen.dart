@@ -2104,6 +2104,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         );
         final ok = result['success'] == true;
         final data = result['data'];
+        final createdBooking = data is FoodBooking ? data : null;
         outcomes.add(
           _SubmitOutcome(
             date: date,
@@ -2115,10 +2116,13 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 : result['error']?.toString() ??
                       'Unable to create your booking. Please try again.',
             itemNames: itemNames.join(', '),
-            booking: data is FoodBooking ? data : null,
+            booking: createdBooking,
           ),
         );
-        if (ok && mounted) {
+        // Keep employee-prepaid selections in the cart until payment succeeds.
+        // Confirmed/company-paid bookings are already complete and clear now.
+        final keepInCart = createdBooking?.requiresPayment ?? false;
+        if (ok && mounted && !keepInCart) {
           setState(() {
             // Clear only this publication's submitted quantities; sibling
             // publications of the same meal keep theirs for retry.
