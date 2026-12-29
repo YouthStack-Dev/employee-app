@@ -16,6 +16,15 @@ class NotificationProvider with ChangeNotifier {
   String? get error => _error;
   bool get hasMore => _hasMore;
 
+  void clearSessionState() {
+    _notifications = [];
+    _isLoading = false;
+    _error = null;
+    _hasMore = true;
+    _currentPage = 1;
+    notifyListeners();
+  }
+
   Future<void> fetchNotifications({bool refresh = false}) async {
     if (refresh) {
       _currentPage = 1;
@@ -29,7 +38,10 @@ class NotificationProvider with ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    final result = await _service.getNotifications(page: _currentPage, pageSize: 20);
+    final result = await _service.getNotifications(
+      page: _currentPage,
+      pageSize: 20,
+    );
 
     if (result['success'] == true) {
       final List<NotificationModel> fetched = result['data'] ?? [];

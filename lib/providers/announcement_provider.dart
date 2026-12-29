@@ -15,16 +15,24 @@ class AnnouncementProvider with ChangeNotifier {
   String? get error => _error;
   int get unreadCount => _unreadCount;
 
+  void clearSessionState() {
+    _inbox = [];
+    _isLoading = false;
+    _error = null;
+    _unreadCount = 0;
+    notifyListeners();
+  }
+
   Future<void> fetchInbox({bool refresh = false}) async {
     if (_isLoading && !refresh) return;
-    
+
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
       final result = await _service.getInbox();
-      
+
       if (result['success']) {
         _inbox = result['data'] as List<Announcement>;
         _calculateUnreadCount();
@@ -73,21 +81,25 @@ class AnnouncementProvider with ChangeNotifier {
 
       // Rollback if failed
       if (!result['success']) {
-        final currentIndex = _inbox.indexWhere((a) => a.announcementId == announcementId);
+        final currentIndex = _inbox.indexWhere(
+          (a) => a.announcementId == announcementId,
+        );
         if (currentIndex != -1) {
-           _inbox[currentIndex] = originalAnnouncement;
-           _error = result['error'] ?? 'Failed to mark as read on server';
-           _calculateUnreadCount();
-           notifyListeners();
+          _inbox[currentIndex] = originalAnnouncement;
+          _error = result['error'] ?? 'Failed to mark as read on server';
+          _calculateUnreadCount();
+          notifyListeners();
         }
       }
     } catch (e) {
-      final currentIndex = _inbox.indexWhere((a) => a.announcementId == announcementId);
+      final currentIndex = _inbox.indexWhere(
+        (a) => a.announcementId == announcementId,
+      );
       if (currentIndex != -1) {
-         _inbox[currentIndex] = originalAnnouncement;
-         _error = 'Failed to mark as read: $e';
-         _calculateUnreadCount();
-         notifyListeners();
+        _inbox[currentIndex] = originalAnnouncement;
+        _error = 'Failed to mark as read: $e';
+        _calculateUnreadCount();
+        notifyListeners();
       }
     }
   }

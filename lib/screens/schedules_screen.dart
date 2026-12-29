@@ -11,6 +11,9 @@ import '../models/shift_model.dart';
 import '../providers/announcement_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
+import '../providers/chat_provider.dart';
+import '../providers/nodal_provider.dart';
+import '../providers/notification_provider.dart';
 import '../providers/time_format_provider.dart';
 import '../services/api_service.dart' show parseActiveModules;
 import '../services/review_service.dart';
@@ -158,8 +161,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
         _shiftsLoading = false;
         _shiftsError = 'Shift API failure';
       });
-    }
-    catch (_) {
+    } catch (_) {
       if (!mounted) return;
       if (_requestGeneration != requestGen + 1) return;
       setState(() {
@@ -208,7 +210,8 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   bool _classificationRequiresShiftMetadata() {
     if (_activeModules == null || !_modulesWereConfigured) return false;
     if ((_activeModules ?? []).isEmpty) return false;
-    return !(_activeModules!.contains('d2d') && _activeModules!.contains('nodal'));
+    return !(_activeModules!.contains('d2d') &&
+        _activeModules!.contains('nodal'));
   }
 
   @override
@@ -238,14 +241,22 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
         children: [
-          const Icon(Icons.error_outline_rounded, color: FxColors.error, size: 20),
+          const Icon(
+            Icons.error_outline_rounded,
+            color: FxColors.error,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(message, style: FxText.body(color: FxColors.error)),
           ),
           IconButton(
             tooltip: 'Dismiss',
-            icon: const Icon(Icons.close_rounded, color: FxColors.onSurfaceVariant, size: 18),
+            icon: const Icon(
+              Icons.close_rounded,
+              color: FxColors.onSurfaceVariant,
+              size: 18,
+            ),
             onPressed: _clearShiftsError,
           ),
         ],
@@ -280,9 +291,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                 'Organization switched',
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: FxText.body(color: FxColors.onPrimary).copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: FxText.body(
+                  color: FxColors.onPrimary,
+                ).copyWith(fontWeight: FontWeight.w600),
               ),
             ),
           ],
@@ -313,8 +324,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   }
 
   Future<void> _loadSwitchableTenants() async {
-    final tenants = await Provider.of<AuthProvider>(context, listen: false)
-        .getSwitchableTenants();
+    final tenants = await Provider.of<AuthProvider>(
+      context,
+      listen: false,
+    ).getSwitchableTenants();
     if (!mounted) return;
     if (tenants.length != _switchableTenants.length) {
       setState(() => _switchableTenants = tenants);
@@ -327,20 +340,31 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       MaterialPageRoute(builder: (_) => const TenantSwitchScreen()),
     );
     if (switched == true && mounted) {
-      // Invalidate any in-flight shift request
+      // Invalidate any in-flight shift request.
       _requestGeneration++;
 
-      // Clear previous tenant's shift mapping
+      // Clear tenant-scoped data so the previous tenant's content never leaks
+      // into the newly selected organization.
       _shiftMap = {};
-
-      // Reset loading and error state
       _shiftsLoaded = false;
       _shiftsLoading = true;
       _shiftsError = null;
       _bookingFetchError = null;
+      Provider.of<BookingProvider>(context, listen: false).clearSessionState();
+      Provider.of<AnnouncementProvider>(
+        context,
+        listen: false,
+      ).clearSessionState();
+      Provider.of<ChatProvider>(context, listen: false).clearSessionState();
+      Provider.of<NodalProvider>(context, listen: false).clearSessionState();
+      Provider.of<NotificationProvider>(
+        context,
+        listen: false,
+      ).clearSessionState();
 
-      // Read new tenant's configuration and fetch shifts
+      // Read new tenant's configuration and fetch shifts.
       await _loadShiftsAndModules();
+      await _loadSwitchableTenants();
 
       _showOrganizationSwitchedMessage();
       _refreshBookings();
@@ -351,10 +375,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     if (_upcomingRefreshInFlight) return;
     _upcomingRefreshInFlight = true;
     try {
-      await Future.wait<void>([
-        _refreshBookings(),
-        _loadShiftsAndModules(),
-      ]);
+      await Future.wait<void>([_refreshBookings(), _loadShiftsAndModules()]);
     } finally {
       _upcomingRefreshInFlight = false;
     }
@@ -367,7 +388,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       return;
     }
     if (mounted) setState(() => _bookingFetchError = null);
-    Provider.of<AnnouncementProvider>(context, listen: false).fetchInbox(refresh: true);
+    Provider.of<AnnouncementProvider>(
+      context,
+      listen: false,
+    ).fetchInbox(refresh: true);
     final now = DateTime.now();
     final start = now.subtract(const Duration(days: 1));
     final end = start.add(const Duration(days: 8));
@@ -379,7 +403,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       type: BookingType.home,
     );
     if (!mounted) return;
-    final bookingError = Provider.of<BookingProvider>(context, listen: false).error;
+    final bookingError = Provider.of<BookingProvider>(
+      context,
+      listen: false,
+    ).error;
     setState(() => _bookingFetchError = bookingError);
   }
 
@@ -407,8 +434,8 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
         child: _bottomIndex == 2
             ? _buildProfilePage()
             : (_bottomIndex == 1
-                ? const FoodBookingBuilderScreen()
-                : (_segmentIndex == 0 ? _buildUpcoming() : _buildPast())),
+                  ? const FoodBookingBuilderScreen()
+                  : (_segmentIndex == 0 ? _buildUpcoming() : _buildPast())),
       ),
       bottomSheet: (successBanner == null && orgSwitchBanner == null)
           ? null
@@ -430,53 +457,66 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       bottomNavigationBar: _appBottomNav(),
       floatingActionButton: _bottomIndex == 0
           ? Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Container(
-            margin: EdgeInsets.only(bottom: _segmentIndex == 0 ? 8 : 24),
-            child: Semantics(
-              button: true,
-              label: 'Emergency SOS',
-              child: GestureDetector(
-                onTap: _triggerSOS,
-                child: Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: FxColors.error,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: FxShadows.button,
-                  ),
-                  child: const Icon(Icons.warning_amber_rounded, color: FxColors.onError, size: 28),
-                ),
-              ),
-            ),
-          ),
-          if (_segmentIndex == 0)
-            Container(
-              margin: const EdgeInsets.only(bottom: 24),
-              child: Semantics(
-                button: true,
-                label: 'Create new booking',
-                child: GestureDetector(
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const CreateBookingScreen())),
-                  child: Container(
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      gradient: FxGradients.indigo,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: FxShadows.button,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Container(
+                  margin: EdgeInsets.only(bottom: _segmentIndex == 0 ? 8 : 24),
+                  child: Semantics(
+                    button: true,
+                    label: 'Emergency SOS',
+                    child: GestureDetector(
+                      onTap: _triggerSOS,
+                      child: Container(
+                        width: 60,
+                        height: 60,
+                        decoration: BoxDecoration(
+                          color: FxColors.error,
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: FxShadows.button,
+                        ),
+                        child: const Icon(
+                          Icons.warning_amber_rounded,
+                          color: FxColors.onError,
+                          size: 28,
+                        ),
+                      ),
                     ),
-                    child: const Icon(Icons.add_rounded, color: FxColors.onPrimary, size: 28),
+                  ),
                 ),
-              ),
-              ),
-            ),
-        ],
-          ) : null,
+                if (_segmentIndex == 0)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 24),
+                    child: Semantics(
+                      button: true,
+                      label: 'Create new booking',
+                      child: GestureDetector(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const CreateBookingScreen(),
+                          ),
+                        ),
+                        child: Container(
+                          width: 60,
+                          height: 60,
+                          decoration: BoxDecoration(
+                            gradient: FxGradients.indigo,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: FxShadows.button,
+                          ),
+                          child: const Icon(
+                            Icons.add_rounded,
+                            color: FxColors.onPrimary,
+                            size: 28,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            )
+          : null,
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
     );
   }
@@ -486,43 +526,61 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     return Consumer<BookingProvider>(
       builder: (context, provider, _) {
         final now = DateTime.now();
-        final filteredInWindow = _eligibleUpcomingBookings(provider.homeBookings, now: now);
+        final filteredInWindow = _eligibleUpcomingBookings(
+          provider.homeBookings,
+          now: now,
+        );
         final activeList = _activeRideCandidates(filteredInWindow);
         final activeRide = activeList.isNotEmpty ? activeList.first : null;
 
-        final scheduled = filteredInWindow.where((b) {
-          if (b.id == activeRide?.id) return false;
-          final s = b.status?.toLowerCase() ?? '';
-          if (s == 'ongoing' || s == 'completed' || s == 'cancelled' || s == 'no-show' || s == 'expired') return false;
+        final scheduled =
+            filteredInWindow.where((b) {
+              if (b.id == activeRide?.id) return false;
+              final s = b.status?.toLowerCase() ?? '';
+              if (s == 'ongoing' ||
+                  s == 'completed' ||
+                  s == 'cancelled' ||
+                  s == 'no-show' ||
+                  s == 'expired')
+                return false;
 
-          // Do not show past non-active rides in upcoming
-          if (b.date != null) {
-            final d = DateTime.tryParse(b.date!);
-            if (d != null) {
-              final dOnly = DateTime(d.year, d.month, d.day);
-              final todayOnly = DateTime(now.year, now.month, now.day);
-              if (dOnly.isBefore(todayOnly)) return false;
-            }
-          }
-          return true;
-        }).toList()
-          ..sort((a, b) {
-            final c = (a.date ?? '').compareTo(b.date ?? '');
-            if (c != 0) return c;
-            return (a.shiftTime ?? a.pickupTime ?? '').compareTo(b.shiftTime ?? b.pickupTime ?? '');
-          });
+              // Do not show past non-active rides in upcoming
+              if (b.date != null) {
+                final d = DateTime.tryParse(b.date!);
+                if (d != null) {
+                  final dOnly = DateTime(d.year, d.month, d.day);
+                  final todayOnly = DateTime(now.year, now.month, now.day);
+                  if (dOnly.isBefore(todayOnly)) return false;
+                }
+              }
+              return true;
+            }).toList()..sort((a, b) {
+              final c = (a.date ?? '').compareTo(b.date ?? '');
+              if (c != 0) return c;
+              return (a.shiftTime ?? a.pickupTime ?? '').compareTo(
+                b.shiftTime ?? b.pickupTime ?? '',
+              );
+            });
 
         final todayStr = DateFormat('yyyy-MM-dd').format(now);
         final today = scheduled.where((b) => b.date == todayStr).toList();
-        final todayActiveCount = activeList.where((b) => b.date == todayStr).length;
+        final todayActiveCount = activeList
+            .where((b) => b.date == todayStr)
+            .length;
         final int todayCount = today.length + todayActiveCount;
         final laterCount = scheduled.length - today.length;
         final requiresShiftMetadata = _classificationRequiresShiftMetadata();
-        final waitingForShiftMetadata = requiresShiftMetadata && (_shiftsLoading || !_shiftsLoaded);
-        final loadError = _bookingFetchError ?? (requiresShiftMetadata ? _shiftsError : null);
-        final shiftsErrorBanner = loadError == _shiftsError ? null : _shiftsErrorBanner();
-        final showSkeleton = loadError == null &&
-            (waitingForShiftMetadata || (provider.isLoading && filteredInWindow.isEmpty));
+        final waitingForShiftMetadata =
+            requiresShiftMetadata && (_shiftsLoading || !_shiftsLoaded);
+        final loadError =
+            _bookingFetchError ?? (requiresShiftMetadata ? _shiftsError : null);
+        final shiftsErrorBanner = loadError == _shiftsError
+            ? null
+            : _shiftsErrorBanner();
+        final showSkeleton =
+            loadError == null &&
+            (waitingForShiftMetadata ||
+                (provider.isLoading && filteredInWindow.isEmpty));
 
         return RefreshIndicator(
           color: FxColors.primary,
@@ -553,7 +611,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text('Scheduled for Today', style: FxText.headlineSm()),
-                        FxPill(text: '$todayCount Ride${todayCount == 1 ? '' : 's'}'),
+                        FxPill(
+                          text: '$todayCount Ride${todayCount == 1 ? '' : 's'}',
+                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -568,10 +628,12 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     else ...[
                       if (activeRide != null) _activeRideCard(activeRide),
                       if (activeRide != null) const SizedBox(height: 16),
-                      ...today.map((b) => Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: _scheduledRideCard(b, isHistory: false),
-                          )),
+                      ...today.map(
+                        (b) => Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: _scheduledRideCard(b, isHistory: false),
+                        ),
+                      ),
                       if (today.isEmpty && activeRide == null)
                         _emptyState(
                           Icons.directions_car_outlined,
@@ -597,10 +659,12 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                       const SizedBox(height: 16),
                       ...scheduled
                           .where((b) => b.date != todayStr)
-                          .map((b) => Padding(
-                                padding: const EdgeInsets.only(bottom: 16),
-                                child: _scheduledRideCard(b, isHistory: false),
-                              )),
+                          .map(
+                            (b) => Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: _scheduledRideCard(b, isHistory: false),
+                            ),
+                          ),
                       const SizedBox(height: 32),
                     ],
                   ]),
@@ -653,7 +717,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                   Icons.campaign_outlined,
                   onTap: () => Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => const AnnouncementsScreen()),
+                    MaterialPageRoute(
+                      builder: (_) => const AnnouncementsScreen(),
+                    ),
                   ),
                 ),
                 if (ap.unreadCount > 0)
@@ -661,14 +727,19 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     right: -2,
                     top: -2,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: FxColors.error,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         ap.unreadCount > 9 ? '9+' : '${ap.unreadCount}',
-                        style: FxText.labelSm(color: FxColors.onError).copyWith(fontWeight: FontWeight.w700),
+                        style: FxText.labelSm(
+                          color: FxColors.onError,
+                        ).copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
                   ),
@@ -681,7 +752,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
             semanticLabel: 'Notifications',
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const NotificationHistoryScreen()),
+              MaterialPageRoute(
+                builder: (_) => const NotificationHistoryScreen(),
+              ),
             ),
           ),
         ],
@@ -693,12 +766,25 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     setState(() => _bottomIndex = i);
   }
 
-  List<Booking> _eligibleUpcomingBookings(Iterable<Booking> bookings, {DateTime? now}) {
+  List<Booking> _eligibleUpcomingBookings(
+    Iterable<Booking> bookings, {
+    DateTime? now,
+  }) {
     final DateTime current = now ?? DateTime.now();
-    final String? currentTenantId =
-        Provider.of<AuthProvider>(context, listen: false).user?.tenantId?.toString();
-    final windowStart = DateTime(current.year, current.month, current.day).subtract(const Duration(days: 1));
-    final windowEndExclusive = DateTime(current.year, current.month, current.day).add(const Duration(days: 8));
+    final String? currentTenantId = Provider.of<AuthProvider>(
+      context,
+      listen: false,
+    ).user?.tenantId?.toString();
+    final windowStart = DateTime(
+      current.year,
+      current.month,
+      current.day,
+    ).subtract(const Duration(days: 1));
+    final windowEndExclusive = DateTime(
+      current.year,
+      current.month,
+      current.day,
+    ).add(const Duration(days: 8));
     final inWindow = bookings.where((b) {
       if (currentTenantId != null && b.tenantId != null) {
         final bookingTenantId = b.tenantId.toString() == '1'
@@ -716,22 +802,23 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   }
 
   List<Booking> _activeRideCandidates(Iterable<Booking> bookings) {
-    final candidates = bookings.where((b) {
-      final s = b.status?.toLowerCase();
-      if (s == 'ongoing') return true;
-      if (s == 'scheduled') {
-        return b.routeDetails?['driver_details']?['driver_id'] != null;
-      }
-      return false;
-    }).toList()
-      ..sort((a, b) {
-        final sa = a.status?.toLowerCase();
-        final sb = b.status?.toLowerCase();
-        if (sa == 'ongoing' && sb != 'ongoing') return -1;
-        if (sb == 'ongoing' && sa != 'ongoing') return 1;
-        return (a.shiftTime ?? a.pickupTime ?? '')
-            .compareTo(b.shiftTime ?? b.pickupTime ?? '');
-      });
+    final candidates =
+        bookings.where((b) {
+          final s = b.status?.toLowerCase();
+          if (s == 'ongoing') return true;
+          if (s == 'scheduled') {
+            return b.routeDetails?['driver_details']?['driver_id'] != null;
+          }
+          return false;
+        }).toList()..sort((a, b) {
+          final sa = a.status?.toLowerCase();
+          final sb = b.status?.toLowerCase();
+          if (sa == 'ongoing' && sb != 'ongoing') return -1;
+          if (sb == 'ongoing' && sa != 'ongoing') return 1;
+          return (a.shiftTime ?? a.pickupTime ?? '').compareTo(
+            b.shiftTime ?? b.pickupTime ?? '',
+          );
+        });
     return candidates;
   }
 
@@ -747,7 +834,8 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     final prefs = await SharedPreferences.getInstance();
     final prefsTenantId = prefs.getString('tenant_id');
     final auth = Provider.of<AuthProvider>(context, listen: false);
-    String resolved = b.tenantId?.toString() ??
+    String resolved =
+        b.tenantId?.toString() ??
         prefsTenantId ??
         auth.user?.tenantId ??
         'SAM001';
@@ -763,11 +851,15 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     if (active == null || active.id == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('No active ride to track right now',
-              style: FxText.body(color: FxColors.onPrimary)),
+          content: Text(
+            'No active ride to track right now',
+            style: FxText.body(color: FxColors.onPrimary),
+          ),
           backgroundColor: FxColors.onSurfaceVariant,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 90),
         ),
       );
@@ -802,7 +894,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     final name = (user?.name ?? '').trim();
     final displayName = name.isEmpty ? 'Employee' : name;
     final rawData = user?.rawEmployeeData ?? const <String, dynamic>{};
-    final empCode = rawData['employee_code']?.toString() ?? user?.employeeId?.toString() ?? '';
+    final empCode =
+        rawData['employee_code']?.toString() ??
+        user?.employeeId?.toString() ??
+        '';
 
     const divider = FxColors.surfaceContainer;
 
@@ -819,7 +914,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           content: Text(message),
           backgroundColor: FxColors.primary,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -855,7 +952,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                   label: 'My Address',
                   onTap: () => Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => const MyAddressesScreen()),
+                    MaterialPageRoute(
+                      builder: (_) => const MyAddressesScreen(),
+                    ),
                   ),
                 ),
               ],
@@ -928,7 +1027,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           decoration: BoxDecoration(
             color: FxColors.primaryContainer.withValues(alpha: 0.22),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: FxColors.primaryContainer.withValues(alpha: 0.35)),
+            border: Border.all(
+              color: FxColors.primaryContainer.withValues(alpha: 0.35),
+            ),
             boxShadow: FxShadows.soft,
           ),
           padding: const EdgeInsets.all(16),
@@ -941,7 +1042,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                 decoration: BoxDecoration(
                   color: FxColors.surfaceContainerLowest,
                   shape: BoxShape.circle,
-                  border: Border.all(color: FxColors.primaryContainer.withValues(alpha: 0.50)),
+                  border: Border.all(
+                    color: FxColors.primaryContainer.withValues(alpha: 0.50),
+                  ),
                 ),
                 child: Text(
                   initials.isEmpty ? 'E' : initials,
@@ -1002,10 +1105,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     );
   }
 
-  Widget _sectionCard({
-    required String title,
-    required List<Widget> children,
-  }) {
+  Widget _sectionCard({required String title, required List<Widget> children}) {
     return FxCard(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       borderRadius: BorderRadius.circular(20),
@@ -1062,7 +1162,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                 ),
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, size: 20, color: FxColors.primary),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: FxColors.primary,
+            ),
           ],
         ),
       ),
@@ -1071,7 +1175,12 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
 
   Widget _appBottomNav() {
     return Container(
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 10 + MediaQuery.of(context).padding.bottom),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        10 + MediaQuery.of(context).padding.bottom,
+      ),
       decoration: BoxDecoration(
         color: FxColors.surfaceContainerLowest,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -1123,7 +1232,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? FxColors.primary.withValues(alpha: 0.10) : Colors.transparent,
+            color: selected
+                ? FxColors.primary.withValues(alpha: 0.10)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(16),
           ),
           child: Column(
@@ -1137,10 +1248,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
               const SizedBox(height: 4),
               Text(
                 label,
-                style: FxText.body(color: selected ? FxColors.primary : FxColors.outline).copyWith(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: FxText.body(
+                  color: selected ? FxColors.primary : FxColors.outline,
+                ).copyWith(fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -1160,7 +1270,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           style: FxText.body(color: FxColors.onSurfaceVariant),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           TextButton(
             style: TextButton.styleFrom(foregroundColor: FxColors.error),
             onPressed: () => Navigator.pop(ctx, true),
@@ -1175,7 +1288,12 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     Navigator.pushNamedAndRemoveUntil(context, '/login', (r) => false);
   }
 
-  Widget _iconButton(IconData icon, {VoidCallback? onTap, Color? color, String? semanticLabel}) {
+  Widget _iconButton(
+    IconData icon, {
+    VoidCallback? onTap,
+    Color? color,
+    String? semanticLabel,
+  }) {
     return Semantics(
       button: true,
       label: semanticLabel,
@@ -1193,7 +1311,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
               borderRadius: BorderRadius.circular(14),
               boxShadow: FxShadows.soft,
             ),
-            child: Icon(icon, color: color ?? FxColors.onSurfaceVariant, size: 22),
+            child: Icon(
+              icon,
+              color: color ?? FxColors.onSurfaceVariant,
+              size: 22,
+            ),
           ),
         ),
       ),
@@ -1203,12 +1325,19 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   Widget _activeRideCard(Booking b) {
     final formattedTime = _formatTime(b);
     final isLogin = b.logType == 'IN';
-    final vehicle = b.routeDetails?['vehicle_details']?['vehicle_name']?.toString() ?? 'Vehicle assigned';
-    final plate = b.routeDetails?['vehicle_details']?['plate_number']?.toString() ?? '';
+    final vehicle =
+        b.routeDetails?['vehicle_details']?['vehicle_name']?.toString() ??
+        'Vehicle assigned';
+    final plate =
+        b.routeDetails?['vehicle_details']?['plate_number']?.toString() ?? '';
     return FxCard(
       padding: EdgeInsets.zero,
-      onTap: () => Navigator.push(context,
-          MaterialPageRoute(builder: (_) => BookingDetailsScreen(bookingId: b.id!))),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => BookingDetailsScreen(bookingId: b.id!),
+        ),
+      ),
       child: Column(
         children: [
           // Glossy top accent bar
@@ -1235,9 +1364,20 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                           const SizedBox(height: 2),
                           Row(
                             children: [
-                              Icon(isLogin ? Icons.login_rounded : Icons.logout_rounded, size: 18, color: FxColors.primary),
+                              Icon(
+                                isLogin
+                                    ? Icons.login_rounded
+                                    : Icons.logout_rounded,
+                                size: 18,
+                                color: FxColors.primary,
+                              ),
                               const SizedBox(width: 6),
-                              Text(formattedTime, style: FxText.headlineMd(color: FxColors.primary)),
+                              Text(
+                                formattedTime,
+                                style: FxText.headlineMd(
+                                  color: FxColors.primary,
+                                ),
+                              ),
                             ],
                           ),
                         ],
@@ -1263,7 +1403,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
-                          _isActiveCardExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                          _isActiveCardExpanded
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
                           color: FxColors.onSurfaceVariant,
                           size: 20,
                         ),
@@ -1279,10 +1421,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     isActive: true,
                   ),
                   const SizedBox(height: 18),
-                  Container(
-                    height: 1,
-                    color: FxColors.surfaceContainerLow,
-                  ),
+                  Container(height: 1, color: FxColors.surfaceContainerLow),
                 ],
                 const SizedBox(height: 14),
                 Row(
@@ -1294,8 +1433,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                         color: FxColors.surfaceContainer,
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.directions_car_rounded,
-                          color: FxColors.onSurfaceVariant, size: 22),
+                      child: const Icon(
+                        Icons.directions_car_rounded,
+                        color: FxColors.onSurfaceVariant,
+                        size: 22,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -1303,8 +1445,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(vehicle, style: FxText.titleSm()),
-                          if (plate.isNotEmpty)
-                            FxMetaLabel(plate),
+                          if (plate.isNotEmpty) FxMetaLabel(plate),
                         ],
                       ),
                     ),
@@ -1317,10 +1458,16 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                       ),
                       child: IconButton(
                         tooltip: 'Scan QR to board',
-                        icon: const Icon(Icons.qr_code_scanner_rounded, color: FxColors.onSurfaceVariant, size: 20),
+                        icon: const Icon(
+                          Icons.qr_code_scanner_rounded,
+                          color: FxColors.onSurfaceVariant,
+                          size: 20,
+                        ),
                         onPressed: () => Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const NodalScanScreen()),
+                          MaterialPageRoute(
+                            builder: (_) => const NodalScanScreen(),
+                          ),
                         ),
                       ),
                     ),
@@ -1334,18 +1481,24 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                       ),
                       child: IconButton(
                         tooltip: 'Chat with driver',
-                        icon: const Icon(Icons.chat_bubble_outline_rounded, color: FxColors.onSurfaceVariant, size: 20),
+                        icon: const Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          color: FxColors.onSurfaceVariant,
+                          size: 20,
+                        ),
                         onPressed: b.id == null
                             ? null
                             : () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => ChatScreen(
-                                      bookingId: b.id!,
-                                      driverName: b.routeDetails?['driver_details']?['driver_name']?.toString(),
-                                    ),
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ChatScreen(
+                                    bookingId: b.id!,
+                                    driverName: b
+                                        .routeDetails?['driver_details']?['driver_name']
+                                        ?.toString(),
                                   ),
                                 ),
+                              ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1357,7 +1510,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                         shape: BoxShape.circle,
                       ),
                       child: IconButton(
-                        icon: const Icon(Icons.map_rounded, color: FxColors.onPrimary, size: 20),
+                        icon: const Icon(
+                          Icons.map_rounded,
+                          color: FxColors.onPrimary,
+                          size: 20,
+                        ),
                         onPressed: _openTracking,
                       ),
                     ),
@@ -1386,11 +1543,14 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
         final result = await Navigator.push(
           context,
           MaterialPageRoute(
-              builder: (_) =>
-                  BookingDetailsScreen(bookingId: b.id!, isReadOnly: isHistory)),
+            builder: (_) =>
+                BookingDetailsScreen(bookingId: b.id!, isReadOnly: isHistory),
+          ),
         );
         if (result == true) {
-          isHistory ? _fetchHistoryBookings(_selectedHistoryDate) : _refreshBookings();
+          isHistory
+              ? _fetchHistoryBookings(_selectedHistoryDate)
+              : _refreshBookings();
         }
       },
       child: Column(
@@ -1407,7 +1567,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     const SizedBox(height: 2),
                     Row(
                       children: [
-                        Icon(isLogin ? Icons.login_rounded : Icons.logout_rounded, size: 18, color: FxColors.primary),
+                        Icon(
+                          isLogin ? Icons.login_rounded : Icons.logout_rounded,
+                          size: 18,
+                          color: FxColors.primary,
+                        ),
                         const SizedBox(width: 6),
                         Text(formattedTime, style: FxText.headlineMd()),
                       ],
@@ -1443,7 +1607,8 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     final result = await Navigator.push(
                       context,
                       MaterialPageRoute(
-                          builder: (_) => EditBookingScreen(bookingId: b.id!)),
+                        builder: (_) => EditBookingScreen(bookingId: b.id!),
+                      ),
                     );
                     if (result == true) _refreshBookings();
                   },
@@ -1473,21 +1638,23 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     );
   }
 
-
   // ------------------ PAST (HISTORY) ------------------
   Widget _buildPast() {
     return Consumer<BookingProvider>(
       builder: (context, provider, _) {
         final all = List<Booking>.from(provider.historyBookings);
         final selStr = DateFormat('yyyy-MM-dd').format(_selectedHistoryDate);
-        final filtered = all.where((b) {
-          if (b.date == null) return false;
-          final d = DateTime.tryParse(b.date!);
-          if (d == null) return false;
-          return DateFormat('yyyy-MM-dd').format(d) == selStr;
-        }).toList()
-          ..sort((a, b) => (b.shiftTime ?? b.pickupTime ?? '')
-              .compareTo(a.shiftTime ?? a.pickupTime ?? ''));
+        final filtered =
+            all.where((b) {
+              if (b.date == null) return false;
+              final d = DateTime.tryParse(b.date!);
+              if (d == null) return false;
+              return DateFormat('yyyy-MM-dd').format(d) == selStr;
+            }).toList()..sort(
+              (a, b) => (b.shiftTime ?? b.pickupTime ?? '').compareTo(
+                a.shiftTime ?? a.pickupTime ?? '',
+              ),
+            );
 
         return CustomScrollView(
           slivers: [
@@ -1530,13 +1697,17 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                       ),
                     )
                   else if (filtered.isEmpty)
-                    _emptyState(Icons.history_toggle_off,
-                        'No rides found for ${DateFormat('MMM d').format(_selectedHistoryDate)}')
+                    _emptyState(
+                      Icons.history_toggle_off,
+                      'No rides found for ${DateFormat('MMM d').format(_selectedHistoryDate)}',
+                    )
                   else
-                    ...filtered.map((b) => Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: _scheduledRideCard(b, isHistory: true),
-                        )),
+                    ...filtered.map(
+                      (b) => Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: _scheduledRideCard(b, isHistory: true),
+                      ),
+                    ),
                 ]),
               ),
             ),
@@ -1551,7 +1722,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
-          const Icon(Icons.calendar_today_rounded, color: FxColors.primary, size: 18),
+          const Icon(
+            Icons.calendar_today_rounded,
+            color: FxColors.primary,
+            size: 18,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -1571,7 +1746,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                 lastDate: DateTime.now(),
                 builder: (ctx, child) => Theme(
                   data: Theme.of(ctx).copyWith(
-                    colorScheme: const ColorScheme.light(primary: FxColors.primary),
+                    colorScheme: const ColorScheme.light(
+                      primary: FxColors.primary,
+                    ),
                   ),
                   child: child!,
                 ),
@@ -1613,7 +1790,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline_rounded, color: FxColors.error, size: 48),
+            const Icon(
+              Icons.error_outline_rounded,
+              color: FxColors.error,
+              size: 48,
+            ),
             const SizedBox(height: 12),
             Text(
               message,
@@ -1644,7 +1825,11 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                 color: FxColors.primaryContainer.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 48, color: FxColors.primary.withValues(alpha: 0.6)),
+              child: Icon(
+                icon,
+                size: 48,
+                color: FxColors.primary.withValues(alpha: 0.6),
+              ),
             ),
             const SizedBox(height: 16),
             Text(label, style: FxText.body(color: FxColors.onSurfaceVariant)),
@@ -1662,7 +1847,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   String _formatTime(Booking b) {
     final raw = b.shiftTime ?? b.pickupTime ?? '';
     if (raw.isEmpty) return '--:--';
-    return formatTimeOfDay(raw, is24Hour: context.watch<TimeFormatProvider>().is24Hour);
+    return formatTimeOfDay(
+      raw,
+      is24Hour: context.watch<TimeFormatProvider>().is24Hour,
+    );
   }
 
   String _humanDate(String? raw) {
@@ -1693,19 +1881,24 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           style: FxText.body(color: FxColors.onSurfaceVariant),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Keep')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Keep'),
+          ),
           TextButton(
             style: TextButton.styleFrom(foregroundColor: FxColors.error),
             onPressed: () async {
               Navigator.pop(ctx);
               if (b.id == null) return;
-              final r = await Provider.of<BookingProvider>(context, listen: false)
-                  .cancelBooking(b.id!);
+              final r = await Provider.of<BookingProvider>(
+                context,
+                listen: false,
+              ).cancelBooking(b.id!);
               if (!mounted) return;
               if (r['success']) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Ride cancelled')),
-                );
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(const SnackBar(content: Text('Ride cancelled')));
                 _refreshBookings();
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -1727,7 +1920,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator(color: FxColors.primary)),
+      builder: (_) => const Center(
+        child: CircularProgressIndicator(color: FxColors.primary),
+      ),
     );
     final result = await ReviewService().getBookingReview(b.id!);
     if (!mounted) return;
@@ -1736,7 +1931,8 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => ReviewScreen(bookingId: b.id!, existingReview: result['data']),
+          builder: (_) =>
+              ReviewScreen(bookingId: b.id!, existingReview: result['data']),
         ),
       );
     } else {
@@ -1753,13 +1949,16 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     final potential = bookings.where((b) {
       final s = b.status?.toLowerCase();
       return s == 'ongoing' ||
-          (s == 'scheduled' && b.routeDetails?['driver_details']?['driver_id'] != null);
+          (s == 'scheduled' &&
+              b.routeDetails?['driver_details']?['driver_id'] != null);
     }).toList();
     if (potential.isNotEmpty) {
       potential.sort((a, b) {
         if (a.status == 'Ongoing' && b.status != 'Ongoing') return -1;
         if (b.status == 'Ongoing' && a.status != 'Ongoing') return 1;
-        return (a.shiftTime ?? a.pickupTime ?? '').compareTo(b.shiftTime ?? b.pickupTime ?? '');
+        return (a.shiftTime ?? a.pickupTime ?? '').compareTo(
+          b.shiftTime ?? b.pickupTime ?? '',
+        );
       });
       active = potential.first;
     }
@@ -1772,7 +1971,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           children: [
             const Icon(Icons.warning_amber_rounded, color: FxColors.error),
             const SizedBox(width: 8),
-            Text('Trigger SOS?', style: FxText.headlineSm(color: FxColors.error)),
+            Text(
+              'Trigger SOS?',
+              style: FxText.headlineSm(color: FxColors.error),
+            ),
           ],
         ),
         content: Text(
@@ -1780,7 +1982,10 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           style: FxText.body(),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: FxColors.error,
@@ -1795,19 +2000,29 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
 
     if (confirmed != true || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Triggering SOS...'), duration: Duration(seconds: 1)),
+      const SnackBar(
+        content: Text('Triggering SOS...'),
+        duration: Duration(seconds: 1),
+      ),
     );
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final result = await auth.triggerGenericSOS(bookingId: active?.id);
     if (!mounted) return;
     if (result['success']) {
       // Try to extract alertId so we can push to SOSDetailsScreen
-      final alertId = result['data']?['data']?['alert_id'] ?? result['data']?['alert_id'];
+      final alertId =
+          result['data']?['data']?['alert_id'] ?? result['data']?['alert_id'];
       showDialog(
         context: context,
         builder: (_) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Icon(Icons.check_circle_rounded, color: Color(0xFF00B894), size: 56),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Icon(
+            Icons.check_circle_rounded,
+            color: Color(0xFF00B894),
+            size: 56,
+          ),
           content: Text(
             'SOS alert sent. Help is on the way.',
             textAlign: TextAlign.center,
@@ -1821,7 +2036,8 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                        builder: (_) => SOSDetailsScreen(alertId: alertId)),
+                      builder: (_) => SOSDetailsScreen(alertId: alertId),
+                    ),
                   );
                 }
               },
@@ -1855,4 +2071,3 @@ class _RowDivider extends StatelessWidget {
     );
   }
 }
-

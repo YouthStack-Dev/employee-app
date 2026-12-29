@@ -14,6 +14,7 @@ import 'screens/splash_screen.dart';
 import 'screens/create_booking_screen.dart';
 import 'services/connectivity_service.dart';
 import 'services/notification_service.dart';
+import 'services/session_events.dart';
 import 'widgets/connectivity_widgets.dart';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -33,21 +34,23 @@ void main() async {
     if (Firebase.apps.isNotEmpty) {
       // Already initialized, continue normally
     } else {
-      runApp(MaterialApp(
-        home: Scaffold(
-          backgroundColor: Colors.white,
-          body: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                'Firebase Error:\n$e',
-                style: const TextStyle(color: Colors.red, fontSize: 14),
-                textAlign: TextAlign.center,
+      runApp(
+        MaterialApp(
+          home: Scaffold(
+            backgroundColor: Colors.white,
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Firebase Error:\n$e',
+                  style: const TextStyle(color: Colors.red, fontSize: 14),
+                  textAlign: TextAlign.center,
+                ),
               ),
             ),
           ),
         ),
-      ));
+      );
       return;
     }
   }
@@ -64,26 +67,52 @@ class MyApp extends StatefulWidget {
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 class _MyAppState extends State<MyApp> {
+  late final AuthProvider _authProvider;
+  late final BookingProvider _bookingProvider;
+  late final AnnouncementProvider _announcementProvider;
+  late final ChatProvider _chatProvider;
+  late final NodalProvider _nodalProvider;
+  late final NotificationProvider _notificationProvider;
 
   @override
   void initState() {
     super.initState();
+    _authProvider = AuthProvider();
+    _bookingProvider = BookingProvider();
+    _announcementProvider = AnnouncementProvider();
+    _chatProvider = ChatProvider();
+    _nodalProvider = NodalProvider();
+    _notificationProvider = NotificationProvider();
+    SessionEvents.onSessionCleared = _clearInMemorySession;
     NotificationService().initialize(navigatorKey);
+  }
+
+  void _clearInMemorySession() {
+    _authProvider.clearLocalSession();
+    _bookingProvider.clearSessionState();
+    _announcementProvider.clearSessionState();
+    _chatProvider.clearSessionState();
+    _nodalProvider.clearSessionState();
+    _notificationProvider.clearSessionState();
+  }
+
+  @override
+  void dispose() {
+    SessionEvents.onSessionCleared = null;
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => BookingProvider()),
-        ChangeNotifierProvider(create: (_) => AnnouncementProvider()),
-        ChangeNotifierProvider(create: (_) => ChatProvider()),
-        ChangeNotifierProvider(create: (_) => NodalProvider()),
-        ChangeNotifierProvider(create: (_) => NotificationProvider()),
-        ChangeNotifierProvider(
-          create: (_) => TimeFormatProvider()..load(),
-        ),
+        ChangeNotifierProvider.value(value: _authProvider),
+        ChangeNotifierProvider.value(value: _bookingProvider),
+        ChangeNotifierProvider.value(value: _announcementProvider),
+        ChangeNotifierProvider.value(value: _chatProvider),
+        ChangeNotifierProvider.value(value: _nodalProvider),
+        ChangeNotifierProvider.value(value: _notificationProvider),
+        ChangeNotifierProvider(create: (_) => TimeFormatProvider()..load()),
       ],
       child: MaterialApp(
         title: 'Employee App',

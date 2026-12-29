@@ -27,13 +27,17 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
   }
 
   Future<void> _loadTenants() async {
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final tenants = await auth.getSwitchableTenants();
-    if (!mounted) return;
-    setState(() {
-      _tenants = tenants;
-      _isLoading = false;
-    });
+    try {
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      final tenants = await auth.getSwitchableTenants();
+      if (!mounted) return;
+      setState(() => _tenants = tenants);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _tenants = []);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   Future<void> _switchTenant(Map<String, dynamic> tenant) async {
@@ -55,7 +59,9 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
           content: Text(auth.error ?? 'Failed to switch organization'),
           backgroundColor: FxColors.error,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -73,7 +79,9 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
             _header(),
             Expanded(
               child: _isLoading
-                  ? const Center(child: CircularProgressIndicator(color: _royalBlue))
+                  ? const Center(
+                      child: CircularProgressIndicator(color: _royalBlue),
+                    )
                   : SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
                       child: Column(
@@ -109,10 +117,7 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            'Switch Organization',
-            style: FxText.headlineLg(),
-          ),
+          Text('Switch Organization', style: FxText.headlineLg()),
         ],
       ),
     );
@@ -143,7 +148,11 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
               color: FxColors.surfaceContainerLow,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.domain_rounded, size: 26, color: _royalBlue),
+            child: const Icon(
+              Icons.domain_rounded,
+              size: 26,
+              color: _royalBlue,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -155,10 +164,7 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
                   style: FxText.headlineMd().copyWith(fontSize: 20),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  tenantId ?? '',
-                  style: FxText.bodyLg(color: _secondary),
-                ),
+                Text(tenantId ?? '', style: FxText.bodyLg(color: _secondary)),
               ],
             ),
           ),
@@ -199,7 +205,11 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
             if (entry.key == 0) return tile;
             return Column(
               children: [
-                const Divider(color: FxColors.surfaceContainerHigh, height: 1, thickness: 1),
+                const Divider(
+                  color: FxColors.surfaceContainerHigh,
+                  height: 1,
+                  thickness: 1,
+                ),
                 tile,
               ],
             );
@@ -238,11 +248,16 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
                 children: [
                   Text(
                     name,
-                    style: FxText.headlineMd().copyWith(fontSize: 18, fontWeight: FontWeight.w600),
+                    style: FxText.headlineMd().copyWith(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   Text(
                     id,
-                    style: FxText.body(color: _secondary).copyWith(fontSize: 14),
+                    style: FxText.body(
+                      color: _secondary,
+                    ).copyWith(fontSize: 14),
                   ),
                 ],
               ),
@@ -251,10 +266,17 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
               const SizedBox(
                 width: 22,
                 height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.5, color: _royalBlue),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: _royalBlue,
+                ),
               )
             else
-              const Icon(Icons.chevron_right_rounded, size: 22, color: _secondary),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 22,
+                color: _secondary,
+              ),
           ],
         ),
       ),
@@ -271,7 +293,10 @@ class _TenantSwitchScreenState extends State<TenantSwitchScreen> {
             const SizedBox(height: 12),
             Text(
               'No other organizations available',
-              style: FxText.headlineMd().copyWith(fontSize: 18, fontWeight: FontWeight.w600),
+              style: FxText.headlineMd().copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 4),
             Text(

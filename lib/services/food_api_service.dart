@@ -14,6 +14,7 @@ import '../models/food_config_model.dart';
 import '../models/food_menu_model.dart';
 import '../models/food_payment_model.dart';
 import '../models/food_session_model.dart';
+import 'api_service.dart';
 
 /// Isolated error handling for the MealFleet (Food) API.
 ///
@@ -409,8 +410,42 @@ class FoodApiService {
           // No X-Tenant-Id by design — tenant is embedded in the JWT.
           return handler.next(options);
         },
-        // No onError hook: 401s pass through untouched (no refresh, no
-        // logout, no SharedPreferences writes). See FoodApiError.resolve.
+        onError: (e, handler) async {
+          // MealFleet shares the Fleet access token. If it expires, refresh it
+          // through the same single-flight path used by the main API client.
+          if (e.response?.statusCode == 401 &&
+              e.requestOptions.extra['_retry'] != true) {
+            e.requestOptions.extra['_retry'] = true;
+            final prefs = await SharedPreferences.getInstance();
+            final refreshToken = prefs.getString('refresh_token');
+            if (refreshToken == null || refreshToken.isEmpty) {
+              return handler.next(e);
+            }
+            try {
+              final newToken = await ApiService.refreshAccessToken();
+              if (newToken == null) {
+                await ApiService.clearExpiredSession();
+                return handler.reject(e);
+              }
+              final options = e.requestOptions;
+              options.headers['Authorization'] = 'Bearer $newToken';
+              try {
+                final retryResponse = await dio.fetch(options);
+                return handler.resolve(retryResponse);
+              } catch (_) {
+                return handler.next(e);
+              }
+            } on RefreshRejectedException {
+              await ApiService.clearExpiredSession();
+              return handler.reject(e);
+            } catch (_) {
+              // Refresh unavailable: preserve the existing session and surface
+              // the original request failure.
+              return handler.next(e);
+            }
+          }
+          return handler.next(e);
+        },
       ),
     );
 

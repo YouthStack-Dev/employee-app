@@ -37,6 +37,24 @@ class ChatProvider with ChangeNotifier {
   ChatRealtimeStatus get realtimeStatus => _realtimeStatus;
   String get viewerLanguage => _session?.employeeLanguage ?? 'en';
 
+  /// Clears chat data and realtime subscriptions when the employee session ends.
+  void clearSessionState() {
+    _openGeneration++;
+    _cancelRealtimeSubscriptions();
+    _session = null;
+    _messages.clear();
+    _seenFirebaseKeys.clear();
+    _seenMessageIds.clear();
+    _supportedLanguages = const {};
+    _isLoading = false;
+    _isSending = false;
+    _error = null;
+    _activeBookingId = null;
+    _realtimeStatus = ChatRealtimeStatus.connecting;
+    _realtimeListenerHadError = false;
+    _safeNotify();
+  }
+
   Future<bool> openChat(int bookingId, {bool force = false}) async {
     if (!force && _activeBookingId == bookingId && _session != null) {
       return true;
@@ -64,7 +82,11 @@ class ChatProvider with ChangeNotifier {
     final openedSession = sessionResult['data'] as ChatSession;
     _session = openedSession;
 
-    final history = await _chatService.fetchMessages(bookingId, skip: 0, limit: 100);
+    final history = await _chatService.fetchMessages(
+      bookingId,
+      skip: 0,
+      limit: 100,
+    );
     if (myGen != _openGeneration || _isDisposed) return false;
     if (history['success'] == true) {
       final list = history['messages'] as List<ChatMessage>? ?? [];
@@ -76,7 +98,10 @@ class ChatProvider with ChangeNotifier {
       }
       _messages.sort((a, b) => a.sortTime.compareTo(b.sortTime));
       if (history['session'] is ChatSession) {
-        _session = _mergeSessions(openedSession, history['session'] as ChatSession);
+        _session = _mergeSessions(
+          openedSession,
+          history['session'] as ChatSession,
+        );
       }
     } else {
       _error = history['error']?.toString() ?? 'Could not load chat history';
@@ -110,12 +135,18 @@ class ChatProvider with ChangeNotifier {
       bookingId: history.bookingId ?? opened.bookingId,
       employeeId: history.employeeId ?? opened.employeeId,
       driverId: history.driverId ?? opened.driverId,
-      employeeLanguage: pickText(history.employeeLanguage, opened.employeeLanguage),
+      employeeLanguage: pickText(
+        history.employeeLanguage,
+        opened.employeeLanguage,
+      ),
       driverLanguage: pickText(history.driverLanguage, opened.driverLanguage),
       isActive: history.isActive,
       activatedAt: history.activatedAt ?? opened.activatedAt,
       createdAt: history.createdAt ?? opened.createdAt,
-      warningMessage: pickText(history.warningMessage, opened.warningMessage ?? ''),
+      warningMessage: pickText(
+        history.warningMessage,
+        opened.warningMessage ?? '',
+      ),
       firebasePath: pickText(historyPath, opened.firebasePath ?? ''),
       created: history.created || opened.created,
     );
@@ -151,7 +182,9 @@ class ChatProvider with ChangeNotifier {
       _safeNotify();
     }
     if (result['success'] != true && result['error'] != null) {
-      debugPrint('ChatProvider supported-languages fallback: ${result['error']}');
+      debugPrint(
+        'ChatProvider supported-languages fallback: ${result['error']}',
+      );
     }
   }
 
@@ -161,62 +194,82 @@ class ChatProvider with ChangeNotifier {
     _realtimeListenerHadError = false;
     _safeNotify();
 
-    _connectionSub = _chatService.onRealtimeConnectionChanged().listen((event) {
-      if (_isDisposed || generation != _openGeneration) return;
-      if (_realtimeListenerHadError) {
+    _connectionSub = _chatService.onRealtimeConnectionChanged().listen(
+      (event) {
+        if (_isDisposed || generation != _openGeneration) return;
+        if (_realtimeListenerHadError) {
+          _setRealtimeUnavailable();
+          return;
+        }
+        final connected = event.snapshot.value == true;
+        final next = connected
+            ? ChatRealtimeStatus.live
+            : ChatRealtimeStatus.connecting;
+        if (_realtimeStatus != next) {
+          _realtimeStatus = next;
+          _safeNotify();
+        }
+      },
+      onError: (Object e) {
+        if (_isDisposed || generation != _openGeneration) return;
+        debugPrint('ChatProvider connection listener error: $e');
         _setRealtimeUnavailable();
-        return;
-      }
-      final connected = event.snapshot.value == true;
-      final next = connected ? ChatRealtimeStatus.live : ChatRealtimeStatus.connecting;
-      if (_realtimeStatus != next) {
-        _realtimeStatus = next;
-        _safeNotify();
-      }
-    }, onError: (Object e) {
-      if (_isDisposed || generation != _openGeneration) return;
-      debugPrint('ChatProvider connection listener error: $e');
-      _setRealtimeUnavailable();
-    });
+      },
+    );
 
-    _addedSub = _chatService.onMessageAdded(path).listen((event) {
-      if (_isDisposed || generation != _openGeneration) return;
-      final snap = event.snapshot;
-      if (snap.key == null || snap.value == null) return;
-      if (snap.value is! Map) return;
-      final key = snap.key!;
-      if (_seenFirebaseKeys.contains(key)) return;
-      final msg = ChatMessage.fromFirebase(key, snap.value as Map);
-      _addToSeen(msg);
-      if (_shouldSkipSafetyWarning(msg)) return;
-      _messages.add(msg);
-      _messages.sort((a, b) => a.sortTime.compareTo(b.sortTime));
-      _safeNotify();
-    }, onError: (Object e) {
-      if (_isDisposed || generation != _openGeneration) return;
-      debugPrint('ChatProvider onChildAdded error: $e');
-      _setRealtimeUnavailable();
-    });
-
-    _changedSub = _chatService.onMessageChanged(path).listen((event) {
-      if (_isDisposed || generation != _openGeneration) return;
-      final snap = event.snapshot;
-      if (snap.key == null || snap.value == null) return;
-      if (snap.value is! Map) return;
-      final updated = ChatMessage.fromFirebase(snap.key!, snap.value as Map);
-      final idx = _messages.indexWhere((m) => m.firebaseMessageId == updated.firebaseMessageId);
-      if (idx >= 0) {
-        _messages[idx] = _messages[idx].copyWith(
-          translatedText: updated.translatedText,
-          translatedTexts: updated.translatedTexts,
+    _addedSub = _chatService
+        .onMessageAdded(path)
+        .listen(
+          (event) {
+            if (_isDisposed || generation != _openGeneration) return;
+            final snap = event.snapshot;
+            if (snap.key == null || snap.value == null) return;
+            if (snap.value is! Map) return;
+            final key = snap.key!;
+            if (_seenFirebaseKeys.contains(key)) return;
+            final msg = ChatMessage.fromFirebase(key, snap.value as Map);
+            _addToSeen(msg);
+            if (_shouldSkipSafetyWarning(msg)) return;
+            _messages.add(msg);
+            _messages.sort((a, b) => a.sortTime.compareTo(b.sortTime));
+            _safeNotify();
+          },
+          onError: (Object e) {
+            if (_isDisposed || generation != _openGeneration) return;
+            debugPrint('ChatProvider onChildAdded error: $e');
+            _setRealtimeUnavailable();
+          },
         );
-        _safeNotify();
-      }
-    }, onError: (Object e) {
-      if (_isDisposed || generation != _openGeneration) return;
-      debugPrint('ChatProvider onChildChanged error: $e');
-      _setRealtimeUnavailable();
-    });
+
+    _changedSub = _chatService
+        .onMessageChanged(path)
+        .listen(
+          (event) {
+            if (_isDisposed || generation != _openGeneration) return;
+            final snap = event.snapshot;
+            if (snap.key == null || snap.value == null) return;
+            if (snap.value is! Map) return;
+            final updated = ChatMessage.fromFirebase(
+              snap.key!,
+              snap.value as Map,
+            );
+            final idx = _messages.indexWhere(
+              (m) => m.firebaseMessageId == updated.firebaseMessageId,
+            );
+            if (idx >= 0) {
+              _messages[idx] = _messages[idx].copyWith(
+                translatedText: updated.translatedText,
+                translatedTexts: updated.translatedTexts,
+              );
+              _safeNotify();
+            }
+          },
+          onError: (Object e) {
+            if (_isDisposed || generation != _openGeneration) return;
+            debugPrint('ChatProvider onChildChanged error: $e');
+            _setRealtimeUnavailable();
+          },
+        );
   }
 
   void _setRealtimeUnavailable() {
@@ -241,7 +294,9 @@ class ChatProvider with ChangeNotifier {
     if (bookingId == null) return false;
     final trimmed = text.trim();
     if (trimmed.isEmpty || trimmed.length > kChatMaxMessageLength) {
-      _error = trimmed.isEmpty ? 'Message cannot be empty' : 'Message exceeds $kChatMaxMessageLength characters';
+      _error = trimmed.isEmpty
+          ? 'Message cannot be empty'
+          : 'Message exceeds $kChatMaxMessageLength characters';
       _safeNotify();
       return false;
     }
@@ -255,8 +310,11 @@ class ChatProvider with ChangeNotifier {
     if (result['success'] == true) {
       final msg = result['data'];
       if (msg is ChatMessage) {
-        final keyAlreadySeen = msg.firebaseMessageId != null && _seenFirebaseKeys.contains(msg.firebaseMessageId);
-        final idAlreadySeen = msg.id != null && _seenMessageIds.contains(msg.id);
+        final keyAlreadySeen =
+            msg.firebaseMessageId != null &&
+            _seenFirebaseKeys.contains(msg.firebaseMessageId);
+        final idAlreadySeen =
+            msg.id != null && _seenMessageIds.contains(msg.id);
         if (!keyAlreadySeen && !idAlreadySeen) {
           _addToSeen(msg);
           _messages.add(msg);
@@ -274,7 +332,8 @@ class ChatProvider with ChangeNotifier {
   Future<bool> updateLanguage(String code) async {
     final bookingId = _activeBookingId;
     if (bookingId == null) return false;
-    if (_supportedLanguages.isNotEmpty && !_supportedLanguages.containsKey(code)) {
+    if (_supportedLanguages.isNotEmpty &&
+        !_supportedLanguages.containsKey(code)) {
       _error = 'Language "$code" is not supported';
       _safeNotify();
       return false;
@@ -284,7 +343,9 @@ class ChatProvider with ChangeNotifier {
     if (result['success'] == true) {
       final updated = result['data'];
       if (updated is ChatSession) {
-        _session = _session == null ? updated : _mergeSessions(_session!, updated);
+        _session = _session == null
+            ? updated
+            : _mergeSessions(_session!, updated);
       } else if (_session != null) {
         _session = _session!.copyWith(employeeLanguage: code);
       }

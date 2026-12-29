@@ -61,11 +61,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() {
       _tenantError = tenantId.isEmpty ? 'Please enter your Tenant ID' : null;
-      _usernameError = username.isEmpty ? 'Please enter your email or username' : null;
+      _usernameError = username.isEmpty
+          ? 'Please enter your email or username'
+          : null;
       _passwordError = password.isEmpty ? 'Please enter your password' : null;
     });
 
-    if (_tenantError != null || _usernameError != null || _passwordError != null) return;
+    if (_tenantError != null ||
+        _usernameError != null ||
+        _passwordError != null)
+      return;
 
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final success = await auth.login(tenantId, username, password);
@@ -73,6 +78,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
 
     if (success) {
+      _passwordController.clear();
       TrackingService.logEvent('email_login_success');
       Navigator.pushReplacementNamed(context, '/schedules');
     } else {
@@ -81,9 +87,14 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleSendOtp({required bool isEmail}) async {
-    final username = isEmail ? _otpEmailController.text.trim() : _phoneController.text.trim();
+    final username = isEmail
+        ? _otpEmailController.text.trim()
+        : _phoneController.text.trim();
     if (username.isEmpty) {
-      _toast(isEmail ? 'Please enter your email' : 'Please enter your phone number', error: true);
+      _toast(
+        isEmail ? 'Please enter your email' : 'Please enter your phone number',
+        error: true,
+      );
       return;
     }
     final auth = Provider.of<AuthProvider>(context, listen: false);
@@ -100,7 +111,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleVerifyOtp({required bool isEmail}) async {
-    final username = isEmail ? _otpEmailController.text.trim() : _phoneController.text.trim();
+    final username = isEmail
+        ? _otpEmailController.text.trim()
+        : _phoneController.text.trim();
     final otp = _otpCodeController.text.trim();
 
     if (otp.isEmpty) {
@@ -114,7 +127,9 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
 
     if (success) {
-      TrackingService.logEvent(isEmail ? 'email_otp_login_success' : 'mobile_login_success');
+      TrackingService.logEvent(
+        isEmail ? 'email_otp_login_success' : 'mobile_login_success',
+      );
       Navigator.pushReplacementNamed(context, '/schedules');
     } else if (auth.needsTenantSelection) {
       Navigator.push(
@@ -150,7 +165,9 @@ class _LoginScreenState extends State<LoginScreen> {
             bottom: 0,
             child: Container(
               height: 4,
-              decoration: const BoxDecoration(gradient: FxGradients.indigoFooter),
+              decoration: const BoxDecoration(
+                gradient: FxGradients.indigoFooter,
+              ),
             ),
           ),
           Positioned.fill(
@@ -172,9 +189,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           switchOutCurve: Curves.easeIn,
                           child: _showPasswordLogin || _showPhoneOtp
                               ? (_showPasswordLogin
-                                  ? KeyedSubtree(key: const ValueKey('password'), child: _buildPasswordForm())
-                                  : KeyedSubtree(key: const ValueKey('phone_otp'), child: _buildOtpForm()))
-                              : KeyedSubtree(key: const ValueKey('email_otp'), child: _buildOtpForm()),
+                                    ? KeyedSubtree(
+                                        key: const ValueKey('password'),
+                                        child: _buildPasswordForm(),
+                                      )
+                                    : KeyedSubtree(
+                                        key: const ValueKey('phone_otp'),
+                                        child: _buildOtpForm(),
+                                      ))
+                              : KeyedSubtree(
+                                  key: const ValueKey('email_otp'),
+                                  child: _buildOtpForm(),
+                                ),
                         ),
                       ),
                     ),
@@ -201,7 +227,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 _isOtpSent = false;
                 _otpCodeController.clear();
               }),
-              icon: const Icon(Icons.arrow_back_rounded, color: FxColors.onSurface),
+              icon: const Icon(
+                Icons.arrow_back_rounded,
+                color: FxColors.onSurface,
+              ),
               tooltip: 'Go back',
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -239,8 +268,11 @@ class _LoginScreenState extends State<LoginScreen> {
           label: 'Password',
           hint: 'Enter your password',
           prefixIcon: Icons.lock_outline_rounded,
-          suffixIcon: _isPasswordVisible ? Icons.visibility_off : Icons.visibility,
-          onSuffixTap: () => setState(() => _isPasswordVisible = !_isPasswordVisible),
+          suffixIcon: _isPasswordVisible
+              ? Icons.visibility_off
+              : Icons.visibility,
+          onSuffixTap: () =>
+              setState(() => _isPasswordVisible = !_isPasswordVisible),
           obscure: !_isPasswordVisible,
           errorText: _passwordError,
           onChanged: (_) {
@@ -263,7 +295,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
-            child: Text('Forgot password?', style: FxText.titleSm(color: FxColors.primary)),
+            child: Text(
+              'Forgot password?',
+              style: FxText.titleSm(color: FxColors.primary),
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -291,12 +326,16 @@ class _LoginScreenState extends State<LoginScreen> {
               });
             },
             icon: const Icon(Icons.email_outlined, color: FxColors.primary),
-            label: Text('Login with Email OTP',
-                style: FxText.titleSm(color: FxColors.primary)),
+            label: Text(
+              'Login with Email OTP',
+              style: FxText.titleSm(color: FxColors.primary),
+            ),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
               side: const BorderSide(color: FxColors.primary, width: 1.5),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ),
@@ -314,12 +353,16 @@ class _LoginScreenState extends State<LoginScreen> {
               });
             },
             icon: const Icon(Icons.phone_rounded, color: FxColors.primary),
-            label: Text('Login with Phone Number',
-                style: FxText.titleSm(color: FxColors.primary)),
+            label: Text(
+              'Login with Phone Number',
+              style: FxText.titleSm(color: FxColors.primary),
+            ),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
               side: const BorderSide(color: FxColors.primary, width: 1.5),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ),
@@ -342,7 +385,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   _isOtpSent = false;
                   _otpCodeController.clear();
                 }),
-                icon: const Icon(Icons.arrow_back_rounded, color: FxColors.onSurface),
+                icon: const Icon(
+                  Icons.arrow_back_rounded,
+                  color: FxColors.onSurface,
+                ),
                 tooltip: 'Go back',
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -359,7 +405,9 @@ class _LoginScreenState extends State<LoginScreen> {
           label: isEmail ? 'Email Address' : 'Phone Number',
           hint: isEmail ? 'your.email@company.com' : '+91 9876543210',
           prefixIcon: isEmail ? Icons.email_outlined : Icons.phone_rounded,
-          keyboardType: isEmail ? TextInputType.emailAddress : TextInputType.phone,
+          keyboardType: isEmail
+              ? TextInputType.emailAddress
+              : TextInputType.phone,
           readOnly: _isOtpSent,
         ),
         if (_isOtpSent) ...[
@@ -394,7 +442,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 });
                 _handleSendOtp(isEmail: isEmail);
               },
-              child: Text('Resend OTP', style: FxText.titleSm(color: FxColors.primary)),
+              child: Text(
+                'Resend OTP',
+                style: FxText.titleSm(color: FxColors.primary),
+              ),
             ),
           ),
         ],
@@ -415,12 +466,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 });
               },
               icon: const Icon(Icons.phone_rounded, color: FxColors.primary),
-              label: Text('Login with Phone Number',
-                  style: FxText.titleSm(color: FxColors.primary)),
+              label: Text(
+                'Login with Phone Number',
+                style: FxText.titleSm(color: FxColors.primary),
+              ),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 side: const BorderSide(color: FxColors.primary, width: 1.5),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
             ),
           ),
@@ -430,13 +485,20 @@ class _LoginScreenState extends State<LoginScreen> {
           width: double.infinity,
           child: OutlinedButton.icon(
             onPressed: () => setState(() {
-              _showPasswordLogin = true;
-              _showPhoneOtp = false;
+              if (isEmail) {
+                _showPasswordLogin = true;
+                _showPhoneOtp = false;
+              } else {
+                _showPasswordLogin = false;
+                _showPhoneOtp = false;
+              }
               _isOtpSent = false;
               _otpCodeController.clear();
             }),
-            icon: Icon(isEmail ? Icons.domain_rounded : Icons.email_outlined,
-                color: FxColors.primary),
+            icon: Icon(
+              isEmail ? Icons.domain_rounded : Icons.email_outlined,
+              color: FxColors.primary,
+            ),
             label: Text(
               isEmail ? 'Login with Tenant ID & Password' : 'Back to Email OTP',
               style: FxText.titleSm(color: FxColors.primary),
@@ -444,7 +506,9 @@ class _LoginScreenState extends State<LoginScreen> {
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
               side: const BorderSide(color: FxColors.primary, width: 1.5),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ),
@@ -460,12 +524,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 _otpCodeController.clear();
               }),
               icon: const Icon(Icons.domain_rounded, color: FxColors.primary),
-              label: Text('Login with Tenant ID & Password',
-                  style: FxText.titleSm(color: FxColors.primary)),
+              label: Text(
+                'Login with Tenant ID & Password',
+                style: FxText.titleSm(color: FxColors.primary),
+              ),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 side: const BorderSide(color: FxColors.primary, width: 1.5),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
             ),
           ),
@@ -480,7 +548,10 @@ class _LoginScreenState extends State<LoginScreen> {
         const Expanded(child: _Divider()),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text('or', style: FxText.body(color: FxColors.onSurfaceVariant)),
+          child: Text(
+            'or',
+            style: FxText.body(color: FxColors.onSurfaceVariant),
+          ),
         ),
         const Expanded(child: _Divider()),
       ],
@@ -504,13 +575,18 @@ class _BrandHeader extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [FxColors.background.withOpacity(0.0), FxColors.background],
+                  colors: [
+                    FxColors.background.withOpacity(0.0),
+                    FxColors.background,
+                  ],
                 ),
               ),
             ),
           ),
           Padding(
-            padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 32),
+            padding: EdgeInsets.only(
+              top: MediaQuery.of(context).padding.top + 32,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
