@@ -97,7 +97,7 @@ class _CashfreeCheckoutScreenState extends State<CashfreeCheckoutScreen> {
 <html>
   <head>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <script src="https://sdk.cashfree.com/js/v3/cf.js"></script>
+    <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
   </head>
   <body style="margin:0;background:#ffffff;">
     <script>
