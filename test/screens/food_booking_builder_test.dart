@@ -8,6 +8,7 @@ import 'package:employee_flutter/models/food_menu_model.dart';
 import 'package:employee_flutter/models/food_session_model.dart';
 import 'package:employee_flutter/screens/food_booking_builder_screen.dart';
 import 'package:employee_flutter/screens/food_menu_screen.dart';
+import 'package:employee_flutter/screens/food_payment_screen.dart';
 import 'package:employee_flutter/services/food_service.dart';
 import 'package:employee_flutter/widgets/food_ui.dart';
 import 'package:employee_flutter/widgets/fx_widgets.dart';
@@ -2995,42 +2996,57 @@ void main() {
     );
   });
 
-  testWidgets('employee prepaid result offers payment for a pending booking', (
-    tester,
-  ) async {
-    final fake =
-        _FakeFoodService(
-            menus: [
-              _pub('pub_t', 'BREAKFAST', [_srcDosa]),
-            ],
-          )
-          ..bookingResults = {
-            'pub_t': {
-              'success': true,
-              'data': const FoodBooking(
-                id: 'bk_pay_1',
-                status: 'PENDING_PAYMENT',
-                payerType: 'EMPLOYEE',
-                totalAmount: '25.50',
-                items: [FoodBookingItem(itemName: 'Masala Dosa', quantity: 1)],
-              ),
-            },
-          };
-    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'employee prepaid confirm redirects to payment, not confirmation',
+    (tester) async {
+      final fake =
+          _FakeFoodService(
+              menus: [
+                _pub('pub_t', 'BREAKFAST', [_srcDosa]),
+              ],
+            )
+            ..bookingResults = {
+              'pub_t': {
+                'success': true,
+                'data': const FoodBooking(
+                  id: 'bk_pay_1',
+                  status: 'PENDING_PAYMENT',
+                  payerType: 'EMPLOYEE',
+                  totalAmount: '25.50',
+                  items: [
+                    FoodBookingItem(itemName: 'Masala Dosa', quantity: 1),
+                  ],
+                ),
+              },
+            };
+      await tester.pumpWidget(
+        _wrap(FoodBookingBuilderScreen(foodService: fake)),
+      );
+      await tester.pumpAndSettle();
 
-    await _selectBreakfastQty(tester, 1);
-    await _openReview(tester);
-    await _confirmBooking(tester);
+      await _selectBreakfastQty(tester, 1);
+      await _openReview(tester);
+      await _confirmBooking(tester);
 
-    expect(find.text('Complete payment to confirm your meal.'), findsOneWidget);
-    expect(find.text('Payment required'), findsOneWidget);
-    expect(find.byKey(const Key('pay_booking_bk_pay_1')), findsOneWidget);
-    expect(
-      find.byKey(const Key('pay_section_booking_bk_pay_1')),
-      findsOneWidget,
-    );
-  });
+      // The employee goes straight to the payment page. The booking is not
+      // presented as confirmed while payment is still pending.
+      expect(find.byType(FoodPaymentScreen), findsOneWidget);
+      expect(find.text('Pay ₹25.50'), findsOneWidget);
+      expect(find.text('booked successfully!'), findsNothing);
+
+      // Leaving payment shows the pending state rather than a success banner.
+      await tester.tap(find.byKey(const Key('food_payment_back')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Payment required'), findsWidgets);
+      expect(
+        find.text('Complete payment to confirm your meal.'),
+        findsOneWidget,
+      );
+      expect(find.text('booked successfully!'), findsNothing);
+      expect(find.byKey(const Key('pay_booking_bk_pay_1')), findsOneWidget);
+    },
+  );
 
   testWidgets('company-paid result explains that no payment is needed', (
     tester,

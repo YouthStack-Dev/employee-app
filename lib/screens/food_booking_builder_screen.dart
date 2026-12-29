@@ -761,17 +761,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
         builder: (pageContext) => StatefulBuilder(
           builder: (pageContext, setPageState) {
             final results = outcomes;
-            Future<void> submit() async {
-              setPageState(() => submitting = true);
-              final submitted = await _submitBookings();
-              if (!pageContext.mounted) return;
-              setPageState(() {
-                outcomes = submitted;
-                submitting = false;
-              });
-            }
 
-            Future<void> payFor(_SubmitOutcome outcome) async {
+            Future<void> payFor(
+              _SubmitOutcome outcome, {
+              bool continuePaymentQueue = true,
+            }) async {
               final booking = outcome.booking;
               if (booking == null) return;
               final result = await _openPayment(booking);
@@ -794,6 +788,34 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                       current,
                 ];
               });
+
+              if (!result.succeeded || !continuePaymentQueue) return;
+              final remaining = (outcomes ?? const <_SubmitOutcome>[])
+                  .where((o) => o.ok && (o.booking?.requiresPayment ?? false))
+                  .toList(growable: false);
+              if (remaining.isNotEmpty && pageContext.mounted) {
+                await payFor(remaining.first);
+              }
+            }
+
+            Future<void> submit() async {
+              setPageState(() => submitting = true);
+              final submitted = await _submitBookings();
+              if (!pageContext.mounted) return;
+              setPageState(() {
+                outcomes = submitted;
+                submitting = false;
+              });
+
+              // Employee-prepaid bookings are not confirmed yet: go straight
+              // to payment. The results page is shown only for company-paid
+              // bookings, or if the payment is cancelled/left pending.
+              final unpaid = submitted
+                  .where((o) => o.ok && (o.booking?.requiresPayment ?? false))
+                  .toList(growable: false);
+              if (unpaid.isNotEmpty) {
+                await payFor(unpaid.first);
+              }
             }
 
             return Scaffold(
@@ -1368,6 +1390,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     final paidCount = results
         .where((o) => o.ok && (o.booking?.paymentCompleted ?? false))
         .length;
+    final needsPayment = allOk && unpaid.isNotEmpty;
     // How many publications were submitted per (date, meal): when a meal was
     // split across publications, each card must identify its own publication
     // (by its item names) instead of repeating the bare meal label.
@@ -1393,13 +1416,15 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: allOk
+                    colors: allOk && !needsPayment
                         ? const [FoodColors.blue50, FoodColors.indigo50]
                         : const [FoodColors.amber50, Color(0xFFFFF7ED)],
                   ),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: allOk ? FoodColors.blue200 : FoodColors.amber200,
+                    color: allOk && !needsPayment
+                        ? FoodColors.blue200
+                        : FoodColors.amber200,
                   ),
                 ),
                 child: Row(
@@ -1408,12 +1433,16 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: allOk ? FoodColors.blue600 : FoodColors.amber500,
+                        color: allOk && !needsPayment
+                            ? FoodColors.blue600
+                            : FoodColors.amber500,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
-                        allOk
+                        allOk && !needsPayment
                             ? Icons.check_circle_rounded
+                            : needsPayment
+                            ? Icons.lock_clock_rounded
                             : Icons.warning_amber_rounded,
                         color: Colors.white,
                         size: 22,
@@ -1426,8 +1455,10 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                         children: [
                           Text(
                             allOk
-                                ? '${plural(okCount, 'meal')} booked '
-                                      'successfully!'
+                                ? needsPayment
+                                      ? 'Payment required'
+                                      : '${plural(okCount, 'meal')} booked '
+                                            'successfully!'
                                 : '$okCount of ${results.length} booked',
                             style: FxText.headlineSm(
                               color: FoodColors.slate900,
