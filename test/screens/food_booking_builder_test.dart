@@ -1863,6 +1863,30 @@ void main() {
     expect(_cartSummary(tester), '1 item added');
   });
 
+  testWidgets('unpaid bookings do not block adding the meal to the cart', (
+    tester,
+  ) async {
+    final pending = _booking(
+      _dateKey(_today()),
+      'BREAKFAST',
+      'PENDING_PAYMENT',
+    ).copyWith(publicationId: 'pub_b');
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
+      bookingData: [pending],
+    );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Already booked for this date'), findsNothing);
+    expect(find.text('Booked'), findsNothing);
+    await _selectMealQty(tester, 'Breakfast', 1);
+    expect(_cartSummary(tester), '1 item added');
+  });
+
   testWidgets('bookings on other dates do not interfere', (tester) async {
     final fake = _FakeFoodService(
       menus: [

@@ -221,9 +221,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       '$dateKey|${mealType.toUpperCase()}';
 
   /// Whether [mealType] is already booked for the date with key
-  /// [dateKey] by a booking that carries no publication id. Only active
-  /// bookings (PENDING_PAYMENT, CONFIRMED) count; CANCELLED bookings never
-  /// block a new booking.
+  /// [dateKey] by a booking that carries no publication id. Only CONFIRMED
+  /// bookings count; unpaid PENDING_PAYMENT and CANCELLED bookings never block
+  /// a new booking.
   bool _isBookedFor(String dateKey, String? mealType) {
     if (mealType == null || mealType.isEmpty) return false;
     return _bookedKeys.contains(_bookedKey(dateKey, mealType));
@@ -250,8 +250,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     return publications.every((p) => _isPublicationBooked(dateKey, p));
   }
 
-  /// Fetches the current employee's bookings once (or on force) and
-  /// records the (date, meal) pairs that are already booked.
+  /// Fetches the current employee's bookings once (or on force) and records the
+  /// (date, meal) pairs that are confirmed. Unpaid bookings do not block the
+  /// cart and are reused when the order is confirmed again.
   Future<void> _loadBookings({bool force = false}) async {
     if (!force && _bookingsLoaded) return;
     final result = await _foodService.fetchBookings();
@@ -264,7 +265,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       final publicationKeys = <String>{};
       if (data is List) {
         for (final b in data.whereType<FoodBooking>()) {
-          if (b.status != 'PENDING_PAYMENT' && b.status != 'CONFIRMED') {
+          // Only a confirmed booking blocks re-ordering. A PENDING_PAYMENT
+          // order is unpaid and must remain available to add to the cart.
+          if (!b.isConfirmed) {
             continue;
           }
           final serviceDate = b.serviceDate;
