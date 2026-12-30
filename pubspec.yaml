@@ -31,9 +31,6 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
   dio: ^5.9.0
   provider: ^6.1.5+1
   shared_preferences: ^2.5.4
@@ -90,9 +87,10 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # To add assets to your application, add an assets section, like this:
+  # List runtime assets explicitly so build-time-only artwork (launcher icon
+  # sources and unused images) is not bundled into the APK.
   assets:
-    - assets/images/
+    - assets/images/logo_ui.webp
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

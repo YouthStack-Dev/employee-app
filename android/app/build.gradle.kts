@@ -15,6 +15,10 @@ if (keystorePropertiesFile.exists()) {
     FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
+// `flutter build apk --split-per-abi` sets this property and configures its
+// own split filters; abiFilters cannot be combined with those splits.
+val splitPerAbi = project.findProperty("split-per-abi")?.toString() == "true"
+
 android {
     namespace = "com.mltcorporate.employeeconnect"
     compileSdk = flutter.compileSdkVersion
@@ -52,6 +56,15 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // Compress native libraries in the APK. This significantly reduces
+            // the APK download/share size; Android extracts them on install.
+            // App bundles are unaffected (Play compresses delivery itself).
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             if (keystorePropertiesFile.exists()) {
@@ -59,6 +72,14 @@ android {
             }
             ndk {
                 debugSymbolLevel = "SYMBOL_TABLE"
+                // Release APKs ship to Android phones (ARM). Excluding the
+                // emulator-only x86_64 ABI removes ~26 MB of unused native
+                // libraries from the universal APK. Debug builds keep it.
+                // Split-per-ABI builds define their own filters instead.
+                if (!splitPerAbi) {
+                    abiFilters.clear()
+                    abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a"))
+                }
             }
         }
     }
