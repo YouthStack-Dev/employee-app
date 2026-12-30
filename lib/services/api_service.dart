@@ -7,6 +7,7 @@ import '../constants/error_messages.dart';
 import '../main.dart';
 import 'connectivity_service.dart';
 import 'session_events.dart';
+import 'session_store.dart';
 
 /// Thrown only when the refresh token itself is rejected. Network/server
 /// failures during refresh must not log the user out.
@@ -203,6 +204,9 @@ class ApiService {
   /// Allows tests to exercise the refresh flow without real network access.
   static Dio? refreshDioOverride;
 
+  /// Lets tests bypass the shared connectivity pre-flight deterministically.
+  static bool skipConnectivityCheckForTesting = false;
+
   late Dio _dio;
 
   /// Refreshes the access token once across all service instances. Concurrent
@@ -224,8 +228,7 @@ class ApiService {
   }
 
   static Future<String?> _performTokenRefresh() async {
-    final prefs = await SharedPreferences.getInstance();
-    final refreshToken = prefs.getString('refresh_token');
+    final refreshToken = await SessionStore.readRefreshToken();
     if (refreshToken == null || refreshToken.trim().isEmpty) {
       throw const RefreshRejectedException('No refresh token');
     }
@@ -272,21 +275,23 @@ class ApiService {
 
     final newAccessToken = data['access_token'].toString();
     final newRefreshToken = data['refresh_token']?.toString();
-    await prefs.setString('access_token', newAccessToken);
-    if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
-      await prefs.setString('refresh_token', newRefreshToken);
-    }
 
     final expiresIn = data['expires_in'] ?? data['expiresIn'];
     final expiresInSeconds = expiresIn is num
         ? expiresIn.toInt()
         : int.tryParse(expiresIn?.toString() ?? '');
+    String? expiresAt;
     if (expiresInSeconds != null && expiresInSeconds > 0) {
-      final expiresAt = DateTime.now()
+      expiresAt = DateTime.now()
           .add(Duration(seconds: expiresInSeconds))
-          .millisecondsSinceEpoch;
-      await prefs.setString('token_expires_at', expiresAt.toString());
+          .millisecondsSinceEpoch
+          .toString();
     }
+    await SessionStore.writeTokens(
+      accessToken: newAccessToken,
+      refreshToken: newRefreshToken,
+      tokenExpiresAt: expiresAt,
+    );
 
     await persistAppConfig(data);
     return newAccessToken;
@@ -297,10 +302,7 @@ class ApiService {
   }
 
   static Future<void> _clearExpiredSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('access_token');
-    await prefs.remove('refresh_token');
-    await prefs.remove('token_expires_at');
+    await SessionStore.clearTokens();
     if (SessionEvents.onSessionCleared != null) {
       await SessionEvents.notifySessionCleared();
     } else {
@@ -327,7 +329,8 @@ class ApiService {
         onRequest: (options, handler) async {
           // Pre-flight connectivity check — fail fast with clear message.
           // Internal/test requests may opt out explicitly.
-          if (options.extra['skipConnectivityCheck'] != true) {
+          if (options.extra['skipConnectivityCheck'] != true &&
+              !ApiService.skipConnectivityCheckForTesting) {
             final connectivity = ConnectivityService();
             if (!connectivity.isOnline) {
               // Double-check with a fresh lookup before failing
@@ -364,8 +367,7 @@ class ApiService {
           );
 
           if (!isPreAuthEndpoint) {
-            final prefs = await SharedPreferences.getInstance();
-            final token = prefs.getString('access_token');
+            final token = await SessionStore.readAccessToken();
             if (token != null) {
               options.headers['Authorization'] = 'Bearer $token';
             }
@@ -373,6 +375,7 @@ class ApiService {
             // Attach tenant_id header for all authenticated requests unless the
             // request explicitly opts out (for example, switching tenant).
             final skipTenantHeader = options.extra['skipTenantHeader'] == true;
+            final prefs = await SharedPreferences.getInstance();
             final tenantId = prefs.getString('tenant_id');
             if (tenantId != null && !skipTenantHeader) {
               options.headers['X-Tenant-Id'] = tenantId;

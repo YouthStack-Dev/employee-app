@@ -7,6 +7,7 @@ class ApiConstants {
   static const String selectTenant = '/api/v1/app/auth/employee/select-tenant';
   static const String switchTenant = '/api/v1/app/auth/employee/switch-tenant';
   static const String refreshToken = '/api/v1/app/auth/refresh-token';
+  static const String logout = '/api/v1/auth/logout';
 
   // Forgot-password flow (employee)
   static const String forgotPassword =

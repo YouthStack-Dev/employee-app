@@ -177,7 +177,7 @@ class _SOSDetailsScreenState extends State<SOSDetailsScreen> {
               FxPill(
                 text: falseAlarm ? 'FALSE ALARM' : status.toUpperCase(),
                 color: statusColor,
-                background: statusColor.withOpacity(0.12),
+                background: statusColor.withValues(alpha: 0.12),
                 pulse: status == 'TRIGGERED' && !falseAlarm,
               ),
             ],
@@ -297,7 +297,7 @@ class _SOSDetailsScreenState extends State<SOSDetailsScreen> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: color.withOpacity(0.12),
+                color: color.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
               child: Icon(icon, color: color, size: 16),

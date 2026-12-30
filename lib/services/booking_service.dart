@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:dio/dio.dart';
 import '../constants/api_constants.dart';
@@ -9,7 +10,7 @@ import 'shift_service.dart';
 
 class BookingService {
   BookingService({ApiService? apiService})
-      : _apiService = apiService ?? ApiService();
+    : _apiService = apiService ?? ApiService();
 
   final ApiService _apiService;
 
@@ -30,7 +31,7 @@ class BookingService {
           endDate ??
           DateFormat('yyyy-MM-dd').format(now.add(const Duration(days: 7)));
 
-      print(
+      debugPrint(
         '📋 FETCH BOOKINGS REQUEST: employee_id=$employeeId, start=$start, end=$end',
       );
 
@@ -44,9 +45,11 @@ class BookingService {
         },
       );
 
-      print('📋 FETCH BOOKINGS RESPONSE STATUS: ${response.statusCode}');
-      print('📋 FETCH BOOKINGS RAW DATA TYPE: ${response.data.runtimeType}');
-      print('📋 FETCH BOOKINGS RAW DATA: ${response.data}');
+      debugPrint('📋 FETCH BOOKINGS RESPONSE STATUS: ${response.statusCode}');
+      debugPrint(
+        '📋 FETCH BOOKINGS RAW DATA TYPE: ${response.data.runtimeType}',
+      );
+      debugPrint('📋 FETCH BOOKINGS RAW DATA: ${response.data}');
 
       if (response.statusCode == 200) {
         // Safely extract the data — the API may return different shapes per tenant
@@ -57,7 +60,7 @@ class BookingService {
           final rawData = responseData['data'];
           if (rawData is List) {
             bookingsList = rawData;
-          } else           if (rawData is Map<String, dynamic>) {
+          } else if (rawData is Map<String, dynamic>) {
             // Handle documented paginated response:
             // { data: { items: [...], total, skip, limit } }
             if (rawData['items'] is List) {
@@ -72,9 +75,9 @@ class BookingService {
           bookingsList = responseData;
         }
 
-        print('📋 PARSED BOOKINGS COUNT: ${bookingsList.length}');
+        debugPrint('📋 PARSED BOOKINGS COUNT: ${bookingsList.length}');
         if (bookingsList.isNotEmpty) {
-          print('📋 FIRST BOOKING: ${bookingsList[0]}');
+          debugPrint('📋 FIRST BOOKING: ${bookingsList[0]}');
         }
 
         final bookings = bookingsList.map((json) {
@@ -102,7 +105,10 @@ class BookingService {
         'error': _parseError(e, fallback: 'Failed to fetch bookings'),
       };
     } catch (e) {
-      return {'success': false, 'error': 'Something went wrong. Please try again.'};
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
     }
   }
 
@@ -128,10 +134,7 @@ class BookingService {
           'message': response.data['message'] ?? 'Booking updated successfully',
         };
       }
-      return {
-        'success': false,
-        'error': AppErrorMessages.bookingUpdateFailed,
-      };
+      return {'success': false, 'error': AppErrorMessages.bookingUpdateFailed};
     } on DioException catch (e) {
       return {
         'success': false,
@@ -165,16 +168,20 @@ class BookingService {
       );
 
       if (response.statusCode == 201 || response.statusCode == 200) {
-        print('CREATE BOOKING RESPONSE RAW: ${response.data}'); // DEBUG LOG
+        debugPrint(
+          'CREATE BOOKING RESPONSE RAW: ${response.data}',
+        ); // DEBUG LOG
 
         final bookingData = response.data;
         dynamic innerData = bookingData is Map ? bookingData['data'] : null;
 
         // Documented shape: data: { created: [...], skipped: [...] }
-        final List created =
-            (innerData is Map && innerData['created'] is List) ? innerData['created'] : [];
-        final List skipped =
-            (innerData is Map && innerData['skipped'] is List) ? innerData['skipped'] : [];
+        final List created = (innerData is Map && innerData['created'] is List)
+            ? innerData['created']
+            : [];
+        final List skipped = (innerData is Map && innerData['skipped'] is List)
+            ? innerData['skipped']
+            : [];
 
         dynamic bookingId;
         if (created.isNotEmpty && created.first is Map) {
@@ -188,18 +195,24 @@ class BookingService {
               final nested = bookingData['data'];
               if (nested is Map) {
                 bookingId = nested['booking_id'];
-              } else if (nested is List && nested.isNotEmpty && nested.first is Map) {
+              } else if (nested is List &&
+                  nested.isNotEmpty &&
+                  nested.first is Map) {
                 bookingId = nested.first['booking_id'];
               }
             } else if (bookingData.containsKey('booking_id')) {
               bookingId = bookingData['booking_id'];
             }
-          } else if (bookingData is List && bookingData.isNotEmpty && bookingData.first is Map) {
+          } else if (bookingData is List &&
+              bookingData.isNotEmpty &&
+              bookingData.first is Map) {
             bookingId = bookingData.first['booking_id'];
           }
         }
 
-        final createdCount = created.isNotEmpty ? created.length : bookingDates.length;
+        final createdCount = created.isNotEmpty
+            ? created.length
+            : bookingDates.length;
 
         String message;
         if (bookingData is Map && bookingData['message'] != null) {
@@ -225,14 +238,17 @@ class BookingService {
       return {'success': false, 'error': 'Failed to create booking'};
     } on DioException catch (e) {
       if (e.response?.data != null) {
-        print('BOOKING ERROR RAW: ${e.response!.data}'); // DEBUG LOG
+        debugPrint('BOOKING ERROR RAW: ${e.response!.data}'); // DEBUG LOG
       }
       return {
         'success': false,
         'error': _parseError(e, fallback: 'Failed to create booking'),
       };
     } catch (e) {
-      return {'success': false, 'error': 'Something went wrong. Please try again.'};
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
     }
   }
 
@@ -292,7 +308,9 @@ class BookingService {
       );
 
       if (response.statusCode == 201 || response.statusCode == 200) {
-        print('ROUND-TRIP BOOKING RESPONSE RAW: ${response.data}'); // DEBUG LOG
+        debugPrint(
+          'ROUND-TRIP BOOKING RESPONSE RAW: ${response.data}',
+        ); // DEBUG LOG
 
         final bookingData = response.data;
         final innerData = bookingData is Map ? bookingData['data'] : null;
@@ -317,12 +335,15 @@ class BookingService {
           }
         }
 
-        final pairId = (innerData is Map ? innerData['booking_id'] : null) ??
+        final pairId =
+            (innerData is Map ? innerData['booking_id'] : null) ??
             (createdRows.isNotEmpty ? createdRows.first['bookingId'] : null);
-        final dynamic loginBookingId =
-            innerData is Map ? innerData['login_booking_id'] : null;
-        final dynamic logoutBookingId =
-            innerData is Map ? innerData['logout_booking_id'] : null;
+        final dynamic loginBookingId = innerData is Map
+            ? innerData['login_booking_id']
+            : null;
+        final dynamic logoutBookingId = innerData is Map
+            ? innerData['logout_booking_id']
+            : null;
 
         final actualCount = createdRows.length;
         final enabledLegs = (hasLogin ? 1 : 0) + (hasLogout ? 1 : 0);
@@ -343,8 +364,8 @@ class BookingService {
           final typeLabel = row['type'] == 'login'
               ? 'Login'
               : row['type'] == 'logout'
-                  ? 'Logout'
-                  : 'Booking';
+              ? 'Logout'
+              : 'Booking';
           final date = row['date'];
           message = date != null
               ? '$typeLabel booking created successfully for $date.'
@@ -373,23 +394,33 @@ class BookingService {
       return {'success': false, 'error': 'Failed to create schedule'};
     } on DioException catch (e) {
       if (e.response?.data != null) {
-        print('ROUND-TRIP BOOKING ERROR RAW: ${e.response!.data}'); // DEBUG LOG
+        debugPrint(
+          'ROUND-TRIP BOOKING ERROR RAW: ${e.response!.data}',
+        ); // DEBUG LOG
       }
       return {
         'success': false,
         'error': _parseError(e, fallback: 'Failed to create schedule'),
       };
     } catch (e) {
-      return {'success': false, 'error': 'Something went wrong. Please try again.'};
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
     }
   }
 
-  Future<Map<String, dynamic>> cancelBooking(int bookingId, {String? reason}) async {
+  Future<Map<String, dynamic>> cancelBooking(
+    int bookingId, {
+    String? reason,
+  }) async {
     try {
       // Use /api/v1/app/bookings/cancel/{id} — optional {reason} body per docs
       final response = await _apiService.dio.patch(
         '${ApiConstants.bookingOperations}/cancel/$bookingId',
-        data: (reason != null && reason.trim().isNotEmpty) ? {'reason': reason.trim()} : null,
+        data: (reason != null && reason.trim().isNotEmpty)
+            ? {'reason': reason.trim()}
+            : null,
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
         return {'success': true, 'message': 'Booking cancelled successfully'};
@@ -401,7 +432,10 @@ class BookingService {
         'error': _parseError(e, fallback: 'Failed to cancel booking'),
       };
     } catch (e) {
-      return {'success': false, 'error': 'Something went wrong. Please try again.'};
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
     }
   }
 
@@ -410,7 +444,10 @@ class BookingService {
       final result = await ShiftService().fetchShifts();
       if (result['success']) {
         final all = (result['shifts']['all'] as List).cast<Shift>();
-        return {for (final s in all) if (s.shiftId != null) s.shiftId!: s.logType ?? 'IN'};
+        return {
+          for (final s in all)
+            if (s.shiftId != null) s.shiftId!: s.logType ?? 'IN',
+        };
       }
     } catch (_) {}
     return {};
@@ -419,7 +456,9 @@ class BookingService {
   void _enrichLogType(List<Booking> bookings, Map<int, String> shiftLogType) {
     for (int i = 0; i < bookings.length; i++) {
       final b = bookings[i];
-      if (b.logType == null && b.shiftId != null && shiftLogType.containsKey(b.shiftId!)) {
+      if (b.logType == null &&
+          b.shiftId != null &&
+          shiftLogType.containsKey(b.shiftId!)) {
         bookings[i] = b.copyWith(logType: shiftLogType[b.shiftId!]);
       }
     }
@@ -454,7 +493,10 @@ class BookingService {
         'error': _parseError(e, fallback: 'Failed to fetch booking details'),
       };
     } catch (e) {
-      return {'success': false, 'error': 'Something went wrong. Please try again.'};
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
     }
   }
 
@@ -463,10 +505,6 @@ class BookingService {
     String feature = 'booking',
     String fallback = 'Something went wrong. Please try again.',
   }) {
-    return ApiError.resolve(
-      e,
-      feature: feature,
-      fallback: fallback,
-    );
+    return ApiError.resolve(e, feature: feature, fallback: fallback);
   }
 }

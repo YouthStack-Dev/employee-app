@@ -504,7 +504,7 @@ class FxRouteTimeline extends StatelessWidget {
           bottom: 36,
           child: Container(
             width: 2,
-            color: activeColor.withOpacity(isActive ? 0.3 : 0.12),
+            color: activeColor.withValues(alpha: isActive ? 0.3 : 0.12),
           ),
         ),
         Column(
@@ -682,7 +682,7 @@ class FxTextField extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: errorText != null
-                  ? FxColors.error.withOpacity(0.5)
+                  ? FxColors.error.withValues(alpha: 0.5)
                   : Colors.transparent,
             ),
           ),

@@ -11,8 +11,14 @@ import '../widgets/fx_widgets.dart';
 class ForgotPasswordScreen extends StatefulWidget {
   final String? initialTenantId;
   final String? initialEmail;
+  final int initialStep;
 
-  const ForgotPasswordScreen({super.key, this.initialTenantId, this.initialEmail});
+  const ForgotPasswordScreen({
+    super.key,
+    this.initialTenantId,
+    this.initialEmail,
+    this.initialStep = 0,
+  });
 
   @override
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
@@ -21,10 +27,11 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   // Matches the backend policy:
   // ^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$
-  static final RegExp _passwordPattern =
-      RegExp(r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$');
+  static final RegExp _passwordPattern = RegExp(
+    r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$',
+  );
 
-  int _step = 0; // 0 request, 1 verify, 2 set
+  late int _step; // 0 request, 1 verify, 2 set
   final _tenantController = TextEditingController();
   final _emailController = TextEditingController();
   final _otpController = TextEditingController();
@@ -36,8 +43,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialTenantId != null) _tenantController.text = widget.initialTenantId!;
-    if (widget.initialEmail != null) _emailController.text = widget.initialEmail!;
+    _step = widget.initialStep.clamp(0, 2);
+    if (widget.initialTenantId != null) {
+      _tenantController.text = widget.initialTenantId!;
+    }
+    if (widget.initialEmail != null) {
+      _emailController.text = widget.initialEmail!;
+    }
     _newPwController.addListener(_onChanged);
     _confirmPwController.addListener(_onChanged);
   }
@@ -69,11 +81,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 
-  bool get _emailValid =>
-      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_emailController.text.trim());
+  bool get _emailValid => RegExp(
+    r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+  ).hasMatch(_emailController.text.trim());
   bool get _newPwValid => _passwordPattern.hasMatch(_newPwController.text);
   bool get _confirmValid =>
-      _confirmPwController.text.isNotEmpty && _confirmPwController.text == _newPwController.text;
+      _confirmPwController.text.isNotEmpty &&
+      _confirmPwController.text == _newPwController.text;
 
   Future<void> _requestOtp() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
@@ -85,7 +99,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     if (!mounted) return;
     if (ok) {
       setState(() => _step = 1);
-      _toast('If your email is registered, an OTP has been sent.', error: false);
+      _toast(
+        'If your email is registered, an OTP has been sent.',
+        error: false,
+      );
     } else {
       _toast(auth.error ?? 'Could not send OTP');
     }
@@ -114,11 +131,18 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       return _toast('Password must meet all the requirements below');
     }
     if (!_confirmValid) return _toast('Passwords do not match');
-    final ok = await auth.setNewPassword(_newPwController.text, _confirmPwController.text);
+    final ok = await auth.setNewPassword(
+      _newPwController.text,
+      _confirmPwController.text,
+    );
     if (!mounted) return;
     if (ok) {
       _toast('Password updated. Welcome back!', error: false);
-      Navigator.pushNamedAndRemoveUntil(context, '/schedules', (route) => false);
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/schedules',
+        (route) => false,
+      );
     } else {
       _toast(auth.error ?? 'Could not set password');
     }
@@ -180,7 +204,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(titles[_step], style: FxText.headlineSm(color: FxColors.primary)),
+                Text(
+                  titles[_step],
+                  style: FxText.headlineSm(color: FxColors.primary),
+                ),
                 Text(subtitles[_step], style: FxText.bodySm()),
               ],
             ),
@@ -241,7 +268,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         ),
         const SizedBox(height: 24),
         Consumer<AuthProvider>(
-          builder: (_, auth, __) => FxPrimaryButton(
+          builder: (_, auth, _) => FxPrimaryButton(
             label: 'Send OTP',
             trailingIcon: Icons.arrow_forward_rounded,
             loading: auth.isLoading,
@@ -256,7 +283,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Code sent to ${_emailController.text.trim()}', style: FxText.bodySm()),
+        Text(
+          'Code sent to ${_emailController.text.trim()}',
+          style: FxText.bodySm(),
+        ),
         const SizedBox(height: 14),
         FxTextField(
           controller: _otpController,
@@ -269,7 +299,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         ),
         const SizedBox(height: 8),
         Consumer<AuthProvider>(
-          builder: (_, auth, __) => FxPrimaryButton(
+          builder: (_, auth, _) => FxPrimaryButton(
             label: 'Verify',
             trailingIcon: Icons.arrow_forward_rounded,
             loading: auth.isLoading,
@@ -280,7 +310,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         Center(
           child: TextButton(
             onPressed: () => _requestOtp(),
-            child: Text('Resend code', style: FxText.titleSm(color: FxColors.primary)),
+            child: Text(
+              'Resend code',
+              style: FxText.titleSm(color: FxColors.primary),
+            ),
           ),
         ),
       ],
@@ -309,17 +342,24 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           hint: '••••••••',
           prefixIcon: Icons.lock_outline_rounded,
           obscure: !_confirmPwVisible,
-          suffixIcon: _confirmPwVisible ? Icons.visibility_off : Icons.visibility,
-          onSuffixTap: () => setState(() => _confirmPwVisible = !_confirmPwVisible),
-          errorText: _confirmPwController.text.isNotEmpty && !_confirmValid ? 'Passwords do not match' : null,
+          suffixIcon: _confirmPwVisible
+              ? Icons.visibility_off
+              : Icons.visibility,
+          onSuffixTap: () =>
+              setState(() => _confirmPwVisible = !_confirmPwVisible),
+          errorText: _confirmPwController.text.isNotEmpty && !_confirmValid
+              ? 'Passwords do not match'
+              : null,
         ),
         const SizedBox(height: 24),
         Consumer<AuthProvider>(
-          builder: (_, auth, __) => FxPrimaryButton(
+          builder: (_, auth, _) => FxPrimaryButton(
             label: 'Set password & continue',
             trailingIcon: Icons.check_rounded,
             loading: auth.isLoading,
-            onPressed: (auth.isLoading || !_newPwValid || !_confirmValid) ? null : _setPassword,
+            onPressed: (auth.isLoading || !_newPwValid || !_confirmValid)
+                ? null
+                : _setPassword,
           ),
         ),
       ],
@@ -355,7 +395,9 @@ class _RequirementsChecklist extends StatelessWidget {
             child: Row(
               children: [
                 Icon(
-                  met ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                  met
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
                   size: 16,
                   color: met ? const Color(0xFF00B894) : FxColors.outline,
                 ),

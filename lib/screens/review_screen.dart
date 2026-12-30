@@ -325,7 +325,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: tint.withOpacity(0.15),
+                  color: tint.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(icon, color: tint, size: 20),
@@ -362,7 +362,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
-                      color: isSel ? FxColors.primary.withOpacity(0.1) : FxColors.surfaceContainerLow,
+                      color: isSel ? FxColors.primary.withValues(alpha: 0.1) : FxColors.surfaceContainerLow,
                       borderRadius: FxRadii.pill,
                     ),
                     child: Row(

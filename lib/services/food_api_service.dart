@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/api_constants.dart';
 import '../constants/error_messages.dart';
@@ -17,6 +16,7 @@ import '../models/food_payment_model.dart';
 import '../models/food_session_model.dart';
 import '../models/food_timeline_model.dart';
 import 'api_service.dart';
+import 'session_store.dart';
 
 /// Isolated error handling for the MealFleet (Food) API.
 ///
@@ -428,8 +428,7 @@ class FoodApiService {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final prefs = await SharedPreferences.getInstance();
-          final token = prefs.getString('access_token');
+          final token = await SessionStore.readAccessToken();
           if (token != null) {
             options.headers['Authorization'] = 'Bearer $token';
           }
@@ -442,8 +441,7 @@ class FoodApiService {
           if (e.response?.statusCode == 401 &&
               e.requestOptions.extra['_retry'] != true) {
             e.requestOptions.extra['_retry'] = true;
-            final prefs = await SharedPreferences.getInstance();
-            final refreshToken = prefs.getString('refresh_token');
+            final refreshToken = await SessionStore.readRefreshToken();
             if (refreshToken == null || refreshToken.isEmpty) {
               return handler.next(e);
             }

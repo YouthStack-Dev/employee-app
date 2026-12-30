@@ -541,8 +541,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                   s == 'completed' ||
                   s == 'cancelled' ||
                   s == 'no-show' ||
-                  s == 'expired')
+                  s == 'expired') {
                 return false;
+              }
 
               // Do not show past non-active rides in upcoming
               if (b.date != null) {
@@ -710,7 +711,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           ),
 
           Consumer<AnnouncementProvider>(
-            builder: (_, ap, __) => Stack(
+            builder: (_, ap, _) => Stack(
               clipBehavior: Clip.none,
               children: [
                 _iconButton(
@@ -831,9 +832,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   }
 
   Future<String> _resolveTenantId(Booking b) async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
     final prefs = await SharedPreferences.getInstance();
     final prefsTenantId = prefs.getString('tenant_id');
-    final auth = Provider.of<AuthProvider>(context, listen: false);
     String resolved =
         b.tenantId?.toString() ??
         prefsTenantId ??
@@ -1386,7 +1387,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     FxPill(
                       text: b.status ?? 'Ongoing',
                       color: FxColors.onPrimaryContainer,
-                      background: FxColors.primaryContainer.withOpacity(0.25),
+                      background: FxColors.primaryContainer.withValues(
+                        alpha: 0.25,
+                      ),
                       pulse: true,
                     ),
                     const SizedBox(width: 8),
@@ -1582,7 +1585,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
               FxPill(
                 text: status,
                 color: statusColor,
-                background: statusColor.withOpacity(0.15),
+                background: statusColor.withValues(alpha: 0.15),
                 pulse: isLive,
               ),
             ],
@@ -1616,7 +1619,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                 FxSecondaryButton(
                   icon: Icons.close_rounded,
                   label: 'Cancel',
-                  background: FxColors.errorContainer.withOpacity(0.1),
+                  background: FxColors.errorContainer.withValues(alpha: 0.1),
                   foreground: FxColors.error,
                   onPressed: () => _showCancelDialog(b),
                 ),
@@ -1628,7 +1631,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
             FxSecondaryButton(
               icon: Icons.star_rounded,
               label: 'Rate this ride',
-              background: FxColors.tertiaryContainer.withOpacity(0.25),
+              background: FxColors.tertiaryContainer.withValues(alpha: 0.25),
               foreground: FxColors.tertiary,
               onPressed: () => _openReview(b),
             ),
@@ -1677,7 +1680,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                         child: FxSecondaryButton(
                           icon: Icons.calendar_month_rounded,
                           label: 'Bookings',
-                          background: FxColors.primary.withOpacity(0.1),
+                          background: FxColors.primary.withValues(alpha: 0.1),
                           foreground: FxColors.primary,
                           onPressed: () {},
                         ),

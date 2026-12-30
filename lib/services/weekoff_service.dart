@@ -1,7 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
-import '../constants/error_messages.dart';
 import 'api_service.dart';
 
 class WeekoffService {
@@ -17,12 +17,14 @@ class WeekoffService {
       }
 
       final url = '${ApiConstants.weekoffConfig}/$employeeId';
-      print('WEEKOFF URL: $url'); // DEBUG
+      debugPrint('WEEKOFF URL: $url'); // DEBUG
       final response = await _apiService.dio.get(url);
 
       if (response.statusCode == 200) {
         final data = response.data;
-        if (data != null && data['data'] != null && data['data']['weekoff_config'] != null) {
+        if (data != null &&
+            data['data'] != null &&
+            data['data']['weekoff_config'] != null) {
           final config = data['data']['weekoff_config'];
           final List<String> weekoffDays = [];
 
@@ -40,9 +42,19 @@ class WeekoffService {
       }
       return {'success': false, 'error': 'Failed to fetch weekoff config'};
     } on DioException catch (e) {
-      return {'success': false, 'error': ApiError.resolve(e, feature: 'weekoff', fallback: 'Unable to load your schedule settings. Please try again.')};
+      return {
+        'success': false,
+        'error': ApiError.resolve(
+          e,
+          feature: 'weekoff',
+          fallback: 'Unable to load your schedule settings. Please try again.',
+        ),
+      };
     } catch (e) {
-      return {'success': false, 'error': 'Unable to load your schedule settings. Please try again.'};
+      return {
+        'success': false,
+        'error': 'Unable to load your schedule settings. Please try again.',
+      };
     }
   }
 }

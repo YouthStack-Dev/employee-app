@@ -9,6 +9,7 @@ import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
 import '../services/session_events.dart';
+import '../services/session_store.dart';
 
 class AuthProvider with ChangeNotifier {
   final AuthService _authService;
@@ -22,6 +23,8 @@ class AuthProvider with ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   String? _passwordSetToken;
+  String? _pendingPasswordResetTenantId;
+  String? _pendingPasswordResetEmail;
 
   // OTP multi-tenant flow
   List<Map<String, dynamic>>? _availableTenants;
@@ -32,6 +35,12 @@ class AuthProvider with ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
   String? get passwordSetToken => _passwordSetToken;
+  bool get hasPendingPasswordReset =>
+      (_passwordSetToken ?? '').isNotEmpty &&
+      (_pendingPasswordResetTenantId ?? '').isNotEmpty &&
+      (_pendingPasswordResetEmail ?? '').isNotEmpty;
+  String? get pendingPasswordResetTenantId => _pendingPasswordResetTenantId;
+  String? get pendingPasswordResetEmail => _pendingPasswordResetEmail;
   List<Map<String, dynamic>>? get availableTenants => _availableTenants;
   bool get needsTenantSelection => _needsTenantSelection;
 
@@ -64,6 +73,8 @@ class AuthProvider with ChangeNotifier {
     _error = null;
     _isLoading = false;
     _passwordSetToken = null;
+    _pendingPasswordResetTenantId = null;
+    _pendingPasswordResetEmail = null;
     _availableTenants = null;
     _preAuthToken = null;
     _needsTenantSelection = false;
@@ -129,6 +140,8 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true && result['user'] is User) {
         _user = result['user'] as User;
         _passwordSetToken = result['password_set_token']?.toString();
+        _pendingPasswordResetTenantId = tenantId;
+        _pendingPasswordResetEmail = email;
         return true;
       }
       _error = result['error']?.toString() ?? 'Invalid OTP';
@@ -161,6 +174,8 @@ class AuthProvider with ChangeNotifier {
       );
       if (result['success'] == true) {
         _passwordSetToken = null;
+        _pendingPasswordResetTenantId = null;
+        _pendingPasswordResetEmail = null;
         await _registerPushToken();
         return true;
       }
@@ -251,12 +266,20 @@ class AuthProvider with ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool('password_change_required') == true) {
+        final pendingReset = await SessionStore.readPendingPasswordReset();
+        final accessToken = await SessionStore.readAccessToken();
+        if (pendingReset != null && accessToken != null) {
+          _passwordSetToken = pendingReset['password_set_token'];
+          _pendingPasswordResetTenantId = pendingReset['tenant_id'];
+          _pendingPasswordResetEmail = pendingReset['email'];
+          return false;
+        }
         await _authService.logout();
         clearLocalSession();
         return false;
       }
 
-      final token = prefs.getString('access_token');
+      final token = await SessionStore.readAccessToken();
       final tenantId = prefs.getString('tenant_id');
       final employeeId = prefs.getString('employee_id');
       final parsedEmployeeId = int.tryParse(employeeId ?? '');
@@ -272,7 +295,9 @@ class AuthProvider with ChangeNotifier {
 
       // Proactively refresh an expired access token. A network/server failure
       // keeps the session; only a rejected refresh token logs the user out.
-      final expiresAt = int.tryParse(prefs.getString('token_expires_at') ?? '');
+      final expiresAt = int.tryParse(
+        await SessionStore.readTokenExpiresAt() ?? '',
+      );
       if (expiresAt != null &&
           DateTime.now().millisecondsSinceEpoch >= expiresAt - 60000) {
         try {

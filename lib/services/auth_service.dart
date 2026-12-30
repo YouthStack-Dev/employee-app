@@ -7,6 +7,7 @@ import '../constants/api_constants.dart';
 import '../constants/error_messages.dart';
 import '../models/user_model.dart';
 import 'api_service.dart';
+import 'session_store.dart';
 
 /// Helper to extract user-friendly error from DioException for auth endpoints.
 String _authError(DioException e, String fallback) {
@@ -15,9 +16,6 @@ String _authError(DioException e, String fallback) {
 
 class AuthService {
   static const List<String> sessionKeys = <String>[
-    'access_token',
-    'refresh_token',
-    'token_expires_at',
     'tenant_id',
     'tenant_name',
     'employee_id',
@@ -153,23 +151,23 @@ class AuthService {
     if (data is! Map) return;
     final accessToken = data['access_token'];
     final refreshToken = data['refresh_token'];
-    if (accessToken != null) {
-      await prefs.setString('access_token', accessToken.toString());
-    }
-    if (refreshToken != null) {
-      await prefs.setString('refresh_token', refreshToken.toString());
-    }
     final expiresIn = data['expires_in'] ?? data['expiresIn'];
     final seconds = expiresIn is num
         ? expiresIn.toInt()
         : int.tryParse(expiresIn?.toString() ?? '');
+    String? expiresAt;
     if (seconds != null && seconds > 0) {
-      final expiresAt = DateTime.now()
+      expiresAt = DateTime.now()
           .add(Duration(seconds: seconds))
-          .millisecondsSinceEpoch;
-      await prefs.setString('token_expires_at', expiresAt.toString());
-    } else {
-      await prefs.remove('token_expires_at');
+          .millisecondsSinceEpoch
+          .toString();
+    }
+    if (accessToken != null) {
+      await SessionStore.writeTokens(
+        accessToken: accessToken.toString(),
+        refreshToken: refreshToken?.toString(),
+        tokenExpiresAt: expiresAt,
+      );
     }
   }
 
@@ -432,12 +430,20 @@ class AuthService {
         final prefs = await SharedPreferences.getInstance();
         await _persistTokens(prefs, data);
         await _persistProfile(prefs, data['user'], tenantId);
+        final passwordSetToken = data['password_set_token']?.toString();
         await prefs.setBool('password_change_required', true);
+        if (passwordSetToken != null && passwordSetToken.isNotEmpty) {
+          await SessionStore.writePendingPasswordReset(
+            tenantId: tenantId,
+            email: email,
+            passwordSetToken: passwordSetToken,
+          );
+        }
 
         return {
           'success': true,
           'user': User.fromJson(Map<String, dynamic>.from(data)),
-          'password_set_token': data['password_set_token']?.toString(),
+          'password_set_token': passwordSetToken,
         };
       }
       return {'success': false, 'error': 'Invalid OTP'};
@@ -473,6 +479,7 @@ class AuthService {
       if (response.statusCode == 200 || response.statusCode == 201) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove('password_change_required');
+        await SessionStore.clearPendingPasswordReset();
         return {
           'success': true,
           'message': response.data is Map ? response.data['message'] : null,
@@ -500,6 +507,16 @@ class AuthService {
   /// Clears only authentication/session data. User preferences and in-flight
   /// payment credentials are intentionally preserved.
   Future<void> logout() async {
+    // Best-effort server-side session and refresh-token revocation.
+    try {
+      await _apiService.dio
+          .post(ApiConstants.logout)
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Local logout must still succeed when the network is unavailable.
+    }
+    await SessionStore.clearTokens();
+    await SessionStore.clearPendingPasswordReset();
     final prefs = await SharedPreferences.getInstance();
     for (final key in sessionKeys) {
       await prefs.remove(key);

@@ -469,7 +469,7 @@ class _ChatScreenState extends State<ChatScreen> {
               Text(
                 'Original (${msg.originalLanguage!.toUpperCase()}): ${msg.originalText}',
                 style: FxText.bodySm(
-                  color: isMine ? FxColors.onPrimary.withOpacity(0.75) : FxColors.onSurfaceVariant,
+                  color: isMine ? FxColors.onPrimary.withValues(alpha: 0.75) : FxColors.onSurfaceVariant,
                 ).copyWith(fontStyle: FontStyle.italic),
               ),
             ],
@@ -477,7 +477,7 @@ class _ChatScreenState extends State<ChatScreen> {
             Text(
               timeStr,
               style: FxText.labelSm(
-                color: isMine ? FxColors.onPrimary.withOpacity(0.7) : FxColors.outline,
+                color: isMine ? FxColors.onPrimary.withValues(alpha: 0.7) : FxColors.outline,
               ),
             ),
           ],

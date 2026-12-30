@@ -212,7 +212,7 @@ class _NodalScanScreenState extends State<NodalScanScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: FxColors.primaryContainer.withOpacity(0.25),
+              color: FxColors.primaryContainer.withValues(alpha: 0.25),
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(Icons.hub_rounded, color: FxColors.primary, size: 20),
@@ -332,7 +332,7 @@ class _NodalScanScreenState extends State<NodalScanScreen> {
                 FxPill(
                   text: 'CUSTOM',
                   color: FxColors.secondary,
-                  background: FxColors.secondaryContainer.withOpacity(0.4),
+                  background: FxColors.secondaryContainer.withValues(alpha: 0.4),
                 ),
             ],
           ),
@@ -384,7 +384,7 @@ class _NodalScanScreenState extends State<NodalScanScreen> {
               ),
             if (_handling)
               Container(
-                color: Colors.black.withOpacity(0.35),
+                color: Colors.black.withValues(alpha: 0.35),
                 child: const Center(
                   child: CircularProgressIndicator(color: FxColors.onPrimary),
                 ),
@@ -394,7 +394,7 @@ class _NodalScanScreenState extends State<NodalScanScreen> {
                 right: 12,
                 bottom: 12,
                 child: Material(
-                  color: Colors.black.withOpacity(0.4),
+                  color: Colors.black.withValues(alpha: 0.4),
                   shape: const CircleBorder(),
                   child: InkWell(
                     customBorder: const CircleBorder(),

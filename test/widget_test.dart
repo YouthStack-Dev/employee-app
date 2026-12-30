@@ -1,30 +1,29 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:employee_flutter/models/user_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:employee_flutter/main.dart';
-
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('User model parses an employee profile', () {
+    final user = User.fromJson({
+      'user': {
+        'tenant_id': 'TENANT001',
+        'roles': ['employee'],
+        'employee': {
+          'employee_id': 42,
+          'name': 'Test Employee',
+          'email': 'employee@example.com',
+          'gender': 'female',
+          'contact_number': '9876543210',
+          'address': 'Test Address',
+        },
+        'tenant': {'name': 'Test Tenant'},
+      },
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(user.employeeId, 42);
+    expect(user.tenantId, 'TENANT001');
+    expect(user.name, 'Test Employee');
+    expect(user.email, 'employee@example.com');
+    expect(user.phone, '9876543210');
+    expect(user.isFemale, isTrue);
   });
 }

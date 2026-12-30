@@ -286,7 +286,7 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
                               FxPill(
                                 text: (currentShift.logType == 'IN' ? 'LOGIN' : 'LOGOUT'),
                                 color: FxColors.primary,
-                                background: FxColors.primary.withOpacity(0.1),
+                                background: FxColors.primary.withValues(alpha: 0.1),
                               ),
                             ],
                           ),
@@ -481,7 +481,7 @@ class _EditBookingScreenState extends State<EditBookingScreen> {
             boxShadow: selected
                 ? [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
+                      color: Colors.black.withValues(alpha: 0.05),
                       blurRadius: 4,
                       offset: const Offset(0, 2),
                     ),

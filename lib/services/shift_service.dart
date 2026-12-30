@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
@@ -9,7 +10,7 @@ class ShiftService {
   final ApiService _apiService;
 
   ShiftService({ApiService? apiService})
-      : _apiService = apiService ?? ApiService();
+    : _apiService = apiService ?? ApiService();
 
   Future<Map<String, dynamic>> fetchShifts() async {
     try {
@@ -29,9 +30,10 @@ class ShiftService {
 
       for (int page = 0; page < maxPages; page++) {
         // Add query parameters as seen in RN
-        final url = '${ApiConstants.shifts}/?skip=$skip&limit=$pageSize&is_active=true&tenant_id=$tenantId';
+        final url =
+            '${ApiConstants.shifts}/?skip=$skip&limit=$pageSize&is_active=true&tenant_id=$tenantId';
 
-        print('Fetching shifts from: $url');
+        debugPrint('Fetching shifts from: $url');
         final response = await _apiService.dio.get(url);
 
         if (response.statusCode != 200) {
@@ -67,14 +69,17 @@ class ShiftService {
 
       return {
         'success': true,
-        'shifts': {
-          'in': inShifts,
-          'out': outShifts,
-          'all': shifts,
-        }
+        'shifts': {'in': inShifts, 'out': outShifts, 'all': shifts},
       };
     } on DioException catch (e) {
-      return {'success': false, 'error': ApiError.resolve(e, feature: 'shift', fallback: AppErrorMessages.shiftLoadFailed)};
+      return {
+        'success': false,
+        'error': ApiError.resolve(
+          e,
+          feature: 'shift',
+          fallback: AppErrorMessages.shiftLoadFailed,
+        ),
+      };
     } catch (e) {
       return {'success': false, 'error': AppErrorMessages.shiftLoadFailed};
     }
@@ -86,8 +91,12 @@ class ShiftService {
       final innerData = data['data'];
       if (innerData is List) return innerData;
       if (innerData is Map) {
-        if (innerData['items'] is List) return innerData['items'] as List<dynamic>;
-        if (innerData['shifts'] is List) return innerData['shifts'] as List<dynamic>;
+        if (innerData['items'] is List) {
+          return innerData['items'] as List<dynamic>;
+        }
+        if (innerData['shifts'] is List) {
+          return innerData['shifts'] as List<dynamic>;
+        }
       }
       if (data['shifts'] is List) return data['shifts'] as List<dynamic>;
       if (data['items'] is List) return data['items'] as List<dynamic>;

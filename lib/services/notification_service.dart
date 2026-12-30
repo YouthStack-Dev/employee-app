@@ -12,11 +12,12 @@ import '../constants/error_messages.dart';
 import '../models/notification_model.dart';
 import '../screens/chat_screen.dart';
 import 'api_service.dart';
+import 'session_store.dart';
 
 // Top-level function for background handling
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  print('Handling a background message: ${message.messageId}');
+  debugPrint('Handling a background message: ${message.messageId}');
 }
 
 class NotificationService {
@@ -45,7 +46,7 @@ class NotificationService {
     );
 
     if (settings.authorizationStatus == AuthorizationStatus.authorized) {
-      print('User granted permission');
+      debugPrint('User granted permission');
 
       // Setup Local Notifications
       const AndroidInitializationSettings initializationSettingsAndroid =
@@ -136,12 +137,11 @@ class NotificationService {
       _isInitialized = true;
 
       // Trigger registration if logged in
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getString('access_token') != null) {
+      if (await SessionStore.readAccessToken() != null) {
         registerToken();
       }
     } else {
-      print('User declined or has not accepted permission');
+      debugPrint('User declined or has not accepted permission');
     }
   }
 
@@ -156,7 +156,7 @@ class NotificationService {
       final decoded = jsonDecode(payload);
       if (decoded is Map) _routeFromData(decoded);
     } catch (e) {
-      print('Notification payload parse error: $e');
+      debugPrint('Notification payload parse error: $e');
     }
   }
 
@@ -174,8 +174,7 @@ class NotificationService {
     if (bookingId == null) return;
 
     // Only deep-link when authenticated — otherwise the user is on /login.
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getString('access_token') == null) return;
+    if (await SessionStore.readAccessToken() == null) return;
 
     final nav = _navigatorKey?.currentState;
     if (nav == null) return;
@@ -188,12 +187,12 @@ class NotificationService {
     try {
       final token = await _firebaseMessaging.getToken();
       if (token == null) {
-        print('Failed to get FCM token');
+        debugPrint('Failed to get FCM token');
         return;
       }
 
       final prefs = await SharedPreferences.getInstance();
-      final accessToken = prefs.getString('access_token');
+      final accessToken = await SessionStore.readAccessToken();
       final tenantId = prefs.getString('tenant_id');
 
       if (accessToken == null) return;
@@ -225,7 +224,7 @@ class NotificationService {
         "platform": "app",
       };
 
-      print('Registering FCM Token: $payload');
+      debugPrint('Registering FCM Token: $payload');
 
       final response = await _apiService.dio.post(
         ApiConstants.registerFcmToken,
@@ -236,7 +235,7 @@ class NotificationService {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        print('FCM Token Registered Successfully');
+        debugPrint('FCM Token Registered Successfully');
 
         String? regId;
         if (response.data is Map &&
@@ -252,7 +251,7 @@ class NotificationService {
         }
       }
     } catch (e) {
-      print('Error registering FCM token: $e');
+      debugPrint('Error registering FCM token: $e');
     }
   }
 
@@ -264,7 +263,7 @@ class NotificationService {
 
       if (regId == null && fcmToken == null) return;
 
-      print('Unregistering FCM Token ID: $regId');
+      debugPrint('Unregistering FCM Token ID: $regId');
 
       await _apiService.dio.post(
         ApiConstants.unregisterFcmToken,
@@ -276,9 +275,9 @@ class NotificationService {
       );
 
       await prefs.remove('push_registration_id');
-      print('Token Unregistered');
+      debugPrint('Token Unregistered');
     } catch (e) {
-      print('Error unregistering FCM token: $e');
+      debugPrint('Error unregistering FCM token: $e');
     }
   }
 

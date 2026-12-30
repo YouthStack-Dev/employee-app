@@ -23,7 +23,7 @@ class ConnectivityBanner extends StatelessWidget {
                   ? const SizedBox.shrink()
                   : MaterialBanner(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      backgroundColor: FxColors.error.withOpacity(0.95),
+                      backgroundColor: FxColors.error.withValues(alpha: 0.95),
                       content: Row(
                         children: [
                           const Icon(Icons.wifi_off_rounded, color: Colors.white, size: 20),
@@ -124,7 +124,7 @@ class FxErrorView extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: FxColors.errorContainer.withOpacity(0.1),
+                color: FxColors.errorContainer.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(icon, size: 48, color: FxColors.error),
@@ -190,9 +190,9 @@ class FxInlineError extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: FxColors.error.withOpacity(0.06),
+        color: FxColors.error.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: FxColors.error.withOpacity(0.15)),
+        border: Border.all(color: FxColors.error.withValues(alpha: 0.15)),
       ),
       child: Row(
         children: [

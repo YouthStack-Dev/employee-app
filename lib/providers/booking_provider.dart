@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../models/booking_model.dart';
 import '../services/booking_service.dart';
@@ -114,7 +115,7 @@ class BookingProvider with ChangeNotifier {
     _error = null;
     notifyListeners();
 
-    print(
+    debugPrint(
       '🔵 PROVIDER: Calling fetchBookings for employeeId=$employeeId, type=$type',
     );
     try {
@@ -129,13 +130,13 @@ class BookingProvider with ChangeNotifier {
         return;
       }
 
-      print(
+      debugPrint(
         '🔵 PROVIDER: Result success=${result['success']}, error=${result['error']}',
       );
 
       if (result['success']) {
         final rawData = result['data'];
-        print(
+        debugPrint(
           '🔵 PROVIDER: rawData type=${rawData.runtimeType}, length=${rawData is List ? rawData.length : 'N/A'}',
         );
         List<Booking> fetched = [];
@@ -144,7 +145,7 @@ class BookingProvider with ChangeNotifier {
           try {
             fetched = rawData.cast<Booking>();
           } catch (e) {
-            print(
+            debugPrint(
               '🔵 PROVIDER: cast<Booking> failed: $e, using List.from fallback',
             );
             // Fallback if cast fails
@@ -152,21 +153,23 @@ class BookingProvider with ChangeNotifier {
           }
         }
 
-        print('🔵 PROVIDER: fetched ${fetched.length} bookings for type=$type');
+        debugPrint(
+          '🔵 PROVIDER: fetched ${fetched.length} bookings for type=$type',
+        );
         if (fetched.isNotEmpty) {
-          print(
+          debugPrint(
             '🔵 PROVIDER: First booking id=${fetched[0].id}, status=${fetched[0].status}, date=${fetched[0].date}',
           );
         }
 
         if (type == BookingType.home) {
           _homeBookings = fetched;
-          print(
+          debugPrint(
             '🔵 PROVIDER: Set _homeBookings, now has ${_homeBookings.length} items',
           );
         } else {
           _historyBookings = fetched;
-          print(
+          debugPrint(
             '🔵 PROVIDER: Set _historyBookings, now has ${_historyBookings.length} items',
           );
         }
@@ -176,7 +179,7 @@ class BookingProvider with ChangeNotifier {
           _homeBookings = [];
         }
         _error = result['error'];
-        print('🔵 PROVIDER: ERROR = $_error');
+        debugPrint('🔵 PROVIDER: ERROR = $_error');
       }
     } finally {
       _finishRequest(generation);

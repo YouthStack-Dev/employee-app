@@ -592,8 +592,9 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     String meal,
   ) {
     final perMeal = sel.quantities[meal];
-    if (perMeal == null)
+    if (perMeal == null) {
       return const <MapEntry<MenuPublication, PublicationItem>>[];
+    }
     final seen = <String>{};
     final lines = <MapEntry<MenuPublication, PublicationItem>>[];
     for (final publication in _publicationsFor(sel, meal)) {

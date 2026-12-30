@@ -50,15 +50,13 @@ class Shift {
   /// Any gender value other than "male" / "female" is treated as "both".
   bool get isBothGender => !isFemaleOnly && !isMaleOnly;
 
-  /// Gender-based visibility:
-  ///  - female viewer sees female-only + both-gender shifts
-  ///  - male viewer sees male-only + both-gender shifts
-  ///  - other / unknown viewer sees all shifts
+  /// Gender-based visibility follows the strict split used by the app:
+  ///  - a female viewer sees only female-only shifts
+  ///  - any other viewer sees everything except female-only shifts
   static List<Shift> visibleFor(List<Shift> shifts, {required bool viewerIsFemale}) {
     return shifts.where((s) {
-      if (s.isBothGender) return true;
       if (viewerIsFemale) return s.isFemaleOnly;
-      return s.isMaleOnly;
+      return !s.isFemaleOnly;
     }).toList();
   }
 

@@ -6,6 +6,7 @@ import 'package:employee_flutter/constants/api_constants.dart';
 import 'package:employee_flutter/providers/auth_provider.dart';
 import 'package:employee_flutter/services/api_service.dart';
 import 'package:employee_flutter/services/auth_service.dart';
+import 'package:employee_flutter/services/session_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -114,6 +115,11 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    ApiService.skipConnectivityCheckForTesting = true;
+  });
+
+  tearDown(() {
+    ApiService.skipConnectivityCheckForTesting = false;
   });
 
   test(
@@ -250,6 +256,58 @@ void main() {
       expect(result, isFalse);
       expect(provider.isLoading, isFalse);
       expect(provider.error, isNotNull);
+    },
+  );
+
+  test(
+    'logout revokes the server session before clearing local tokens',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'access_token': 'access-token',
+        'refresh_token': 'refresh-token',
+        'tenant_id': 'TENANT001',
+      });
+      final adapter = _RecordingAdapter(
+        responseBody: {'success': true},
+        statusCode: 200,
+      );
+      final dio = Dio(BaseOptions(baseUrl: ApiConstants.baseUrl))
+        ..httpClientAdapter = adapter;
+      final service = AuthService(apiService: _FakeApiService(dio));
+
+      await service.logout();
+
+      expect(adapter.capturedUri, contains('/api/v1/auth/logout'));
+      expect(adapter.capturedMethod, 'POST');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('access_token'), isNull);
+    },
+  );
+
+  test(
+    'pending password reset survives a cold start without auto-login',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'access_token': 'reset-access-token',
+        'refresh_token': 'reset-refresh-token',
+        'tenant_id': 'TENANT001',
+        'employee_id': '42',
+        'password_change_required': true,
+      });
+      await SessionStore.writePendingPasswordReset(
+        tenantId: 'TENANT001',
+        email: 'employee@example.com',
+        passwordSetToken: 'one-time-set-token',
+      );
+
+      final provider = AuthProvider();
+      final restored = await provider.checkLoginStatus();
+
+      expect(restored, isFalse);
+      expect(provider.hasPendingPasswordReset, isTrue);
+      expect(provider.passwordSetToken, 'one-time-set-token');
+      expect(provider.pendingPasswordResetTenantId, 'TENANT001');
+      expect(provider.pendingPasswordResetEmail, 'employee@example.com');
     },
   );
 }

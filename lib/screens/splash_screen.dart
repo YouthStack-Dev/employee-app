@@ -33,9 +33,9 @@ class _SplashScreenState extends State<SplashScreen> {
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        pageBuilder: (_, __, ___) =>
+        pageBuilder: (_, _, _) =>
             isLoggedIn ? const SchedulesScreen() : const LoginScreen(),
-        transitionsBuilder: (_, animation, __, child) =>
+        transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
         transitionDuration: const Duration(milliseconds: 150),
       ),
@@ -54,7 +54,7 @@ class _SplashScreenState extends State<SplashScreen> {
             right: -100,
             child: _BlurredGradient(
               size: 320,
-              color: FxColors.primary.withOpacity(0.06),
+              color: FxColors.primary.withValues(alpha: 0.06),
             ),
           ),
           Positioned(
@@ -62,7 +62,7 @@ class _SplashScreenState extends State<SplashScreen> {
             left: -100,
             child: _BlurredGradient(
               size: 280,
-              color: FxColors.secondary.withOpacity(0.05),
+              color: FxColors.secondary.withValues(alpha: 0.05),
             ),
           ),
 

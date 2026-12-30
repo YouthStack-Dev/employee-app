@@ -80,7 +80,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                   if (provider.isLoading && provider.inbox.isEmpty)
                     const SliverFillRemaining(
                       child: Column(
-                        children: const [
+                        children: [
                           SizedBox(height: 16),
                           SkeletonAnnouncementRow(),
                           SizedBox(height: 8),
@@ -180,7 +180,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: tint.withOpacity(0.12),
+              color: tint.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Icon(_iconFor(announcement.contentType), color: tint),

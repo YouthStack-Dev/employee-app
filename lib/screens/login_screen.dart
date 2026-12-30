@@ -37,6 +37,25 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     _requestPermissions();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _resumePendingPasswordReset();
+    });
+  }
+
+  void _resumePendingPasswordReset() {
+    if (!mounted) return;
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.hasPendingPasswordReset) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ForgotPasswordScreen(
+          initialTenantId: auth.pendingPasswordResetTenantId,
+          initialEmail: auth.pendingPasswordResetEmail,
+          initialStep: 2,
+        ),
+      ),
+    );
   }
 
   Future<void> _requestPermissions() async {
@@ -69,8 +88,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (_tenantError != null ||
         _usernameError != null ||
-        _passwordError != null)
+        _passwordError != null) {
       return;
+    }
 
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final success = await auth.login(tenantId, username, password);
@@ -303,7 +323,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 12),
         Consumer<AuthProvider>(
-          builder: (_, auth, __) => FxPrimaryButton(
+          builder: (_, auth, _) => FxPrimaryButton(
             label: 'Login',
             trailingIcon: Icons.arrow_forward_rounded,
             onPressed: _handleLogin,
@@ -422,7 +442,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
         const SizedBox(height: 24),
         Consumer<AuthProvider>(
-          builder: (_, auth, __) => FxPrimaryButton(
+          builder: (_, auth, _) => FxPrimaryButton(
             label: _isOtpSent ? 'Verify & Login' : 'Send OTP',
             trailingIcon: Icons.arrow_forward_rounded,
             onPressed: _isOtpSent
@@ -576,7 +596,7 @@ class _BrandHeader extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    FxColors.background.withOpacity(0.0),
+                    FxColors.background.withValues(alpha: 0.0),
                     FxColors.background,
                   ],
                 ),
@@ -633,7 +653,7 @@ class _DotGrid extends StatelessWidget {
 class _DotGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = FxColors.primary.withOpacity(0.25);
+    final paint = Paint()..color = FxColors.primary.withValues(alpha: 0.25);
     const step = 32.0;
     for (double y = 0; y < size.height; y += step) {
       for (double x = 0; x < size.width; x += step) {
@@ -650,5 +670,5 @@ class _Divider extends StatelessWidget {
   const _Divider();
   @override
   Widget build(BuildContext context) =>
-      Container(height: 1, color: FxColors.outlineVariant.withOpacity(0.2));
+      Container(height: 1, color: FxColors.outlineVariant.withValues(alpha: 0.2));
 }

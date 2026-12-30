@@ -618,8 +618,8 @@ void main() {
     await _selectMealQty(tester, 'Breakfast', 1);
     await _selectMealQty(tester, 'Dinner', 2);
     expect(_cartSummary(tester), '3 items added');
-    expect(find.text('1'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
+    expect(find.byKey(const Key('food_booking_qty_pit_1')), findsOneWidget);
+    expect(find.byKey(const Key('food_booking_qty_pit_4')), findsOneWidget);
   });
 
   testWidgets('multiple items can be selected within a meal', (tester) async {
@@ -646,7 +646,8 @@ void main() {
     await _tap(tester, adds.at(1));
     await tester.pump();
 
-    expect(find.text('1'), findsNWidgets(2));
+    expect(find.byKey(const Key('food_booking_qty_pit_1')), findsOneWidget);
+    expect(find.byKey(const Key('food_booking_qty_pit_2')), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const Key('summary_total'))).data,
       'Estimated total ₹55.50',

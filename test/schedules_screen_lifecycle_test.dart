@@ -56,6 +56,7 @@ void main() {
     expect(find.byType(FxSuccessBanner), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 4, milliseconds: 1));
+    await tester.pumpAndSettle();
     expect(find.byType(FxSuccessBanner), findsNothing);
   });
 

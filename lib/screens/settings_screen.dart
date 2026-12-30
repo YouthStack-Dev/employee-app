@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_theme.dart';
 import '../providers/time_format_provider.dart';
 
@@ -22,14 +23,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const _border = FxColors.surfaceContainerHigh;
   static const _pageBg = FxColors.background;
 
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _tripReminderEnabled = prefs.getBool('trip_reminder_enabled') ?? false;
+      _snoozeEnabled = prefs.getBool('snooze_enabled') ?? false;
+      _reminderMins = (prefs.getDouble('trip_reminder_minutes') ?? 5)
+          .clamp(1, 30)
+          .toDouble();
+      _snoozeMins = (prefs.getDouble('snooze_minutes') ?? 2)
+          .clamp(1, 15)
+          .toDouble();
+    });
+  }
+
   String get _reminderLabel =>
       '${_reminderMins.round()} min${_reminderMins.round() == 1 ? '' : 's'}';
   String get _snoozeLabel =>
       '${_snoozeMins.round()} min${_snoozeMins.round() == 1 ? '' : 's'}';
 
   Future<void> _save() async {
-    final is24 = context.read<TimeFormatProvider>().is24Hour;
-    await context.read<TimeFormatProvider>().setFormat(is24Hour: is24);
+    final timeFormat = context.read<TimeFormatProvider>();
+    final is24 = timeFormat.is24Hour;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('trip_reminder_enabled', _tripReminderEnabled);
+    await prefs.setBool('snooze_enabled', _snoozeEnabled);
+    await prefs.setDouble('trip_reminder_minutes', _reminderMins);
+    await prefs.setDouble('snooze_minutes', _snoozeMins);
+    await timeFormat.setFormat(is24Hour: is24);
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -39,7 +67,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           backgroundColor: _royalBlue,
           behavior: SnackBarBehavior.floating,
           duration: const Duration(milliseconds: 1200),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
       );
     await Future.delayed(const Duration(milliseconds: 1200));
@@ -62,14 +92,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     borderRadius: BorderRadius.circular(12),
                     child: const Padding(
                       padding: EdgeInsets.all(4),
-                      child: Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: _navy),
+                      child: Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 20,
+                        color: _navy,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text(
-                    'Settings',
-                    style: FxText.headlineLg(),
-                  ),
+                  Text('Settings', style: FxText.headlineLg()),
                 ],
               ),
             ),
@@ -82,7 +113,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _toggleSection(
                         title: 'Trip Reminder',
                         value: _tripReminderEnabled,
-                        onChanged: (v) => setState(() => _tripReminderEnabled = v),
+                        onChanged: (v) =>
+                            setState(() => _tripReminderEnabled = v),
                       ),
                       const SizedBox(height: 6),
                       _sliderRow(
@@ -134,7 +166,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          border: Border(top: BorderSide(color: FxColors.surfaceContainerHigh, width: 1)),
+          border: Border(
+            top: BorderSide(color: FxColors.surfaceContainerHigh, width: 1),
+          ),
           boxShadow: const [
             BoxShadow(
               color: FxColors.primaryContainer,
@@ -160,7 +194,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               child: Text(
                 'Save Changes',
-                style: FxText.headlineLg().copyWith(fontSize: 20, letterSpacing: 0.2),
+                style: FxText.headlineLg().copyWith(
+                  fontSize: 20,
+                  letterSpacing: 0.2,
+                ),
               ),
             ),
           ),
@@ -192,10 +229,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Row(
       children: [
         Expanded(
-          child: Text(
-            title,
-            style: FxText.headlineMd().copyWith(fontSize: 20),
-          ),
+          child: Text(title, style: FxText.headlineMd().copyWith(fontSize: 20)),
         ),
         Switch(
           value: value,
@@ -255,7 +289,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _radioOption(String label, {required bool is24Hour}) {
     final selected = context.watch<TimeFormatProvider>().is24Hour == is24Hour;
     return InkWell(
-      onTap: () => context.read<TimeFormatProvider>().setFormat(is24Hour: is24Hour),
+      onTap: () =>
+          context.read<TimeFormatProvider>().setFormat(is24Hour: is24Hour),
       borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 14),
@@ -269,10 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               color: selected ? _royalBlue : _border,
             ),
             const SizedBox(width: 14),
-            Text(
-              label,
-              style: FxText.headlineMd(),
-            ),
+            Text(label, style: FxText.headlineMd()),
           ],
         ),
       ),

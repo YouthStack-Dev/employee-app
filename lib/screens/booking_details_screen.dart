@@ -44,10 +44,14 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
 
   String _formatTime(String? time) {
     if (time == null || time.isEmpty) return '--:--';
-    return formatTimeOfDay(time, is24Hour: context.watch<TimeFormatProvider>().is24Hour);
+    return formatTimeOfDay(
+      time,
+      is24Hour: context.watch<TimeFormatProvider>().is24Hour,
+    );
   }
+
   GoogleMapController? _mapController;
-  Set<Polyline> _polylines = {};
+  final Set<Polyline> _polylines = {};
 
   @override
   void initState() {
@@ -244,13 +248,14 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
       apiKey: 'AIzaSyDKZXT8Yc26YuBRUHIsd7gbaxkzbwUH3r4',
     );
     try {
-      PolylineResult result = await polylinePoints.getRouteBetweenCoordinates(
-        request: PolylineRequest(
+      final response = await polylinePoints.getRouteBetweenCoordinatesV2(
+        request: RoutesApiRequest(
           origin: PointLatLng(b.pickupLatitude!, b.pickupLongitude!),
           destination: PointLatLng(b.dropLatitude!, b.dropLongitude!),
-          mode: TravelMode.driving,
+          travelMode: TravelMode.driving,
         ),
       );
+      PolylineResult result = polylinePoints.convertToLegacyResult(response);
 
       if (result.points.isNotEmpty) {
         List<LatLng> polylineCoordinates = [];
@@ -387,15 +392,15 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               delegate: SliverChildListDelegate([
                 _mergedCard(b, dateLabel, canTrack),
                 if (b.boardingOtp != null || b.deboardingOtp != null) ...[
+                  const SizedBox(height: 16),
+                  _otpCard(b),
+                ],
                 const SizedBox(height: 16),
-                _otpCard(b),
-              ],
-              const SizedBox(height: 16),
-              _actionsGrid(b, canCancel: canCancel, canEdit: canEdit),
-            ]),
+                _actionsGrid(b, canCancel: canCancel, canEdit: canEdit),
+              ]),
+            ),
           ),
-        ),
-      ],
+        ],
       ),
     );
   }
@@ -451,7 +456,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: FxColors.primary.withOpacity(0.1),
+                  color: FxColors.primary.withValues(alpha: 0.1),
                   borderRadius: FxRadii.pill,
                 ),
                 child: Text(
@@ -467,7 +472,11 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
           // Date
           Row(
             children: [
-              const Icon(Icons.calendar_month_outlined, size: 16, color: FxColors.onSurfaceVariant),
+              const Icon(
+                Icons.calendar_month_outlined,
+                size: 16,
+                color: FxColors.onSurfaceVariant,
+              ),
               const SizedBox(width: 6),
               Text(dateLabel.toString(), style: FxText.title()),
             ],
@@ -476,9 +485,16 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
           // Time and Type
           Row(
             children: [
-              const Icon(Icons.schedule_rounded, size: 16, color: FxColors.onSurfaceVariant),
+              const Icon(
+                Icons.schedule_rounded,
+                size: 16,
+                color: FxColors.onSurfaceVariant,
+              ),
               const SizedBox(width: 6),
-              Text(_formatTime(b.shiftTime ?? b.pickupTime), style: FxText.title()),
+              Text(
+                _formatTime(b.shiftTime ?? b.pickupTime),
+                style: FxText.title(),
+              ),
               const SizedBox(width: 16),
               Icon(
                 isLogin ? Icons.login_rounded : Icons.logout_rounded,
@@ -563,26 +579,13 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     );
   }
 
-  Widget _kv(String k, String v) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          FxMetaLabel(k),
-          Text(v, style: FxText.titleSm()),
-        ],
-      ),
-    );
-  }
-
   Widget _otpCard(Booking b) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: const Color(0xFFF0EFFF),
         borderRadius: FxRadii.card,
-        border: Border.all(color: FxColors.primary.withOpacity(0.15)),
+        border: Border.all(color: FxColors.primary.withValues(alpha: 0.15)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -612,7 +615,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
           Text(
             'Share these codes only with your verified driver.',
             textAlign: TextAlign.center,
-            style: FxText.bodySm(color: FxColors.primary.withOpacity(0.7)),
+            style: FxText.bodySm(
+              color: FxColors.primary.withValues(alpha: 0.7),
+            ),
           ),
         ],
       ),
@@ -628,7 +633,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
       ),
       child: Column(
         children: [
-          FxMetaLabel(label, color: FxColors.primary.withOpacity(0.7)),
+          FxMetaLabel(label, color: FxColors.primary.withValues(alpha: 0.7)),
           const SizedBox(height: 8),
           Text(
             value,

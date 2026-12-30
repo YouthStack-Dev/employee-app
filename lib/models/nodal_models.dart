@@ -2,6 +2,7 @@
 /// Backed by:
 ///   GET  /api/v1/app/employee/nodal/assignment  -> NodalPoint (with is_overridden)
 ///   POST /api/v1/app/employee/nodal/scan         -> NodalScanResult (embeds NodalPoint)
+library;
 
 class NodalPoint {
   final int? nodalPointId;

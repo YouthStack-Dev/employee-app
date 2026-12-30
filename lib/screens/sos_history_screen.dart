@@ -227,7 +227,7 @@ class _SosHistoryScreenState extends State<SosHistoryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            FxMetaLabel(label, color: FxColors.error.withOpacity(0.7)),
+            FxMetaLabel(label, color: FxColors.error.withValues(alpha: 0.7)),
             const SizedBox(height: 2),
             Row(
               children: [
@@ -255,9 +255,9 @@ class _SosHistoryScreenState extends State<SosHistoryScreen> {
             child: Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: FxColors.error.withOpacity(0.08),
+                color: FxColors.error.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: FxColors.error.withOpacity(0.15)),
+                border: Border.all(color: FxColors.error.withValues(alpha: 0.15)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,7 +276,7 @@ class _SosHistoryScreenState extends State<SosHistoryScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      FxMetaLabel('Total Alerts', color: FxColors.error.withOpacity(0.8)),
+                      FxMetaLabel('Total Alerts', color: FxColors.error.withValues(alpha: 0.8)),
                       Text('$totalCount', style: FxText.displaySm(color: FxColors.errorDim)),
                     ],
                   ),
@@ -376,7 +376,7 @@ class _SosHistoryScreenState extends State<SosHistoryScreen> {
                           ? 'FALSE ALARM'
                           : (isActive ? 'ACTIVE ALERT' : 'RESOLVED'),
                       color: color,
-                      background: color.withOpacity(0.12),
+                      background: color.withValues(alpha: 0.12),
                       pulse: isActive && !falseAlarm,
                     ),
                     const SizedBox(height: 6),
