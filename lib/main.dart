@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'constants/app_theme.dart';
+import 'constants/error_messages.dart';
 import 'providers/auth_provider.dart';
 import 'providers/booking_provider.dart';
 import 'providers/announcement_provider.dart';
@@ -73,6 +74,7 @@ class _MyAppState extends State<MyApp> {
   late final ChatProvider _chatProvider;
   late final NodalProvider _nodalProvider;
   late final NotificationProvider _notificationProvider;
+  bool _handlingExpiredSession = false;
 
   @override
   void initState() {
@@ -84,11 +86,17 @@ class _MyAppState extends State<MyApp> {
     _nodalProvider = NodalProvider();
     _notificationProvider = NotificationProvider();
     SessionEvents.onSessionCleared = _clearInMemorySession;
+    SessionEvents.onSessionExpired = _handleExpiredSession;
+    _authProvider.addListener(_resetExpiryGuardAfterLogin);
     NotificationService().initialize(navigatorKey);
   }
 
   void _clearInMemorySession() {
     _authProvider.clearLocalSession();
+    _clearTenantProviders();
+  }
+
+  void _clearTenantProviders() {
     _bookingProvider.clearSessionState();
     _announcementProvider.clearSessionState();
     _chatProvider.clearSessionState();
@@ -96,9 +104,32 @@ class _MyAppState extends State<MyApp> {
     _notificationProvider.clearSessionState();
   }
 
+  Future<void> _handleExpiredSession() async {
+    if (_handlingExpiredSession) return;
+    _handlingExpiredSession = true;
+    _authProvider.clearLocalSession(
+      sessionMessage: AppErrorMessages.sessionExpired,
+    );
+    _clearTenantProviders();
+
+    // Remove every authenticated route (including booking/payment screens and
+    // open dialogs) instead of leaving a signed-out dashboard behind.
+    navigatorKey.currentState?.pushNamedAndRemoveUntil(
+      '/login',
+      (route) => false,
+      arguments: AppErrorMessages.sessionExpired,
+    );
+  }
+
+  void _resetExpiryGuardAfterLogin() {
+    if (_authProvider.user != null) _handlingExpiredSession = false;
+  }
+
   @override
   void dispose() {
+    _authProvider.removeListener(_resetExpiryGuardAfterLogin);
     SessionEvents.onSessionCleared = null;
+    SessionEvents.onSessionExpired = null;
     super.dispose();
   }
 

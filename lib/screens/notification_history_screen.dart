@@ -14,6 +14,8 @@ class NotificationHistoryScreen extends StatefulWidget {
 }
 
 class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
+  bool _isClearing = false;
+
   @override
   void initState() {
     super.initState();
@@ -22,17 +24,19 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
     });
   }
 
-  void _clearAll() async {
+  Future<void> _clearAll() async {
+    if (_isClearing) return;
+    setState(() => _isClearing = true);
     final provider = Provider.of<NotificationProvider>(context, listen: false);
     final success = await provider.clearAllNotifications();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(success ? 'Notifications cleared' : 'Failed to clear notifications'),
-          backgroundColor: success ? FxColors.primary : FxColors.error,
-        ),
-      );
-    }
+    if (!mounted) return;
+    setState(() => _isClearing = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(success ? 'Notifications cleared' : (provider.error ?? 'Failed to clear notifications')),
+        backgroundColor: success ? FxColors.primary : FxColors.error,
+      ),
+    );
   }
 
   @override
@@ -67,7 +71,7 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
                         ],
                       ),
                     )
-                  else if (provider.error != null)
+                  else if (provider.error != null && items.isEmpty)
                     SliverFillRemaining(
                       hasScrollBody: false,
                       child: _errorView(provider.error!, () => provider.fetchNotifications(refresh: true)),
@@ -77,9 +81,16 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
                       hasScrollBody: false,
                       child: _emptyState(),
                     )
-                  else
+                  else ...[
+                    if (provider.error != null)
+                      SliverToBoxAdapter(
+                        child: _inlineErrorBanner(
+                          provider.error!,
+                          () => provider.fetchNotifications(refresh: true),
+                        ),
+                      ),
                     SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                       sliver: SliverList(
                         delegate: SliverChildBuilderDelegate(
                           (context, i) => Padding(
@@ -90,6 +101,30 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
                         ),
                       ),
                     ),
+                    if (provider.hasMore)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                          child: Center(
+                            child: provider.isLoading
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                      color: FxColors.primary,
+                                    ),
+                                  )
+                                : TextButton(
+                                    onPressed: () => provider.fetchNotifications(),
+                                    child: const Text('Load more'),
+                                  ),
+                          ),
+                        ),
+                      )
+                    else
+                      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                  ],
                 ],
               ),
             );
@@ -112,7 +147,7 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
           Expanded(child: Text('Notifications', style: FxText.headlineLg())),
           if (provider.notifications.isNotEmpty)
             TextButton(
-              onPressed: _clearAll,
+              onPressed: _isClearing ? null : _clearAll,
               child: Text('Clear All', style: FxText.titleSm(color: FxColors.error)),
             ),
         ],
@@ -137,6 +172,35 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
           Text('No notifications', style: FxText.headlineMd()),
           const SizedBox(height: 8),
           Text("You're all caught up.", style: FxText.body()),
+        ],
+      ),
+    );
+  }
+
+  Widget _inlineErrorBanner(String message, VoidCallback onRetry) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+      padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+      decoration: BoxDecoration(
+        color: FxColors.error.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: FxColors.error.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, color: FxColors.error, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '$message Showing your last update.',
+              style: FxText.bodySm(color: FxColors.error),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Try again',
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded, color: FxColors.error, size: 20),
+          ),
         ],
       ),
     );

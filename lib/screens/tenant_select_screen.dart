@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../constants/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/fx_widgets.dart';
 
 class TenantSelectScreen extends StatefulWidget {
   const TenantSelectScreen({super.key});
@@ -27,13 +28,19 @@ class _TenantSelectScreenState extends State<TenantSelectScreen> {
   }
 
   Future<void> _selectTenant(Map<String, dynamic> tenant) async {
+    if (_selectingTenantId != null) return;
     final id = tenant['tenant_id']?.toString();
-    if (id == null) return;
+    if (id == null || id.isEmpty) return;
 
     final auth = Provider.of<AuthProvider>(context, listen: false);
     setState(() => _selectingTenantId = id);
 
-    final ok = await auth.selectOtpTenant(id);
+    bool ok;
+    try {
+      ok = await auth.selectOtpTenant(id);
+    } catch (_) {
+      ok = false;
+    }
     if (!mounted) return;
     setState(() => _selectingTenantId = null);
 
@@ -53,26 +60,73 @@ class _TenantSelectScreenState extends State<TenantSelectScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _pageBg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _header(),
-            Expanded(
-              child: _tenants.isEmpty
-                  ? const Center(child: CircularProgressIndicator(color: _royalBlue))
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _introCard(),
-                          const SizedBox(height: 20),
-                          _tenantsCard(),
-                        ],
+    final busy = _selectingTenantId != null;
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        backgroundColor: _pageBg,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _header(busy: busy),
+              Expanded(
+                child: _tenants.isEmpty
+                    ? _emptyTenantsState()
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _introCard(),
+                            const SizedBox(height: 20),
+                            _tenantsCard(busy: busy),
+                          ],
+                        ),
                       ),
-                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyTenantsState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: const BoxDecoration(
+                color: FxColors.surfaceContainerLow,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.apartment_rounded,
+                size: 36,
+                color: _secondary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'No organizations available',
+              textAlign: TextAlign.center,
+              style: FxText.headlineMd(),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Go back and enter your credentials again to load your organizations.',
+              textAlign: TextAlign.center,
+              style: FxText.body(color: _secondary),
+            ),
+            const SizedBox(height: 20),
+            FxPrimaryButton(
+              label: 'Back to login',
+              leadingIcon: Icons.arrow_back_rounded,
+              onPressed: () => Navigator.pop(context),
             ),
           ],
         ),
@@ -80,13 +134,13 @@ class _TenantSelectScreenState extends State<TenantSelectScreen> {
     );
   }
 
-  Widget _header() {
+  Widget _header({required bool busy}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
       child: Row(
         children: [
           InkWell(
-            onTap: () => Navigator.pop(context),
+            onTap: busy ? null : () => Navigator.pop(context),
             borderRadius: BorderRadius.circular(12),
             child: const Padding(
               padding: EdgeInsets.all(6),
@@ -152,7 +206,7 @@ class _TenantSelectScreenState extends State<TenantSelectScreen> {
     );
   }
 
-  Widget _tenantsCard() {
+  Widget _tenantsCard({required bool busy}) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -169,7 +223,7 @@ class _TenantSelectScreenState extends State<TenantSelectScreen> {
           ),
           const SizedBox(height: 8),
           ..._tenants.asMap().entries.map((entry) {
-            final tile = _tenantTile(entry.value);
+            final tile = _tenantTile(entry.value, busy: busy);
             if (entry.key == 0) return tile;
             return Column(
               children: [
@@ -183,53 +237,56 @@ class _TenantSelectScreenState extends State<TenantSelectScreen> {
     );
   }
 
-  Widget _tenantTile(Map<String, dynamic> tenant) {
+  Widget _tenantTile(Map<String, dynamic> tenant, {required bool busy}) {
     final id = tenant['tenant_id']?.toString() ?? '';
     final name = tenant['name']?.toString() ?? id;
     final isSelecting = _selectingTenantId == id;
 
     return InkWell(
-      onTap: isSelecting ? null : () => _selectTenant(tenant),
+      onTap: busy ? null : () => _selectTenant(tenant),
       borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 14),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: FxColors.surfaceContainerLow,
-                shape: BoxShape.circle,
+      child: Opacity(
+        opacity: busy && !isSelecting ? 0.55 : 1,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: FxColors.surfaceContainerLow,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.apartment_rounded, size: 20, color: _royalBlue),
               ),
-              child: Icon(Icons.apartment_rounded, size: 20, color: _royalBlue),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    style: FxText.headlineMd().copyWith(fontSize: 18, fontWeight: FontWeight.w600),
-                  ),
-                  Text(
-                    id,
-                    style: FxText.body(color: _secondary).copyWith(fontSize: 14),
-                  ),
-                ],
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: FxText.headlineMd().copyWith(fontSize: 18, fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      id,
+                      style: FxText.body(color: _secondary).copyWith(fontSize: 14),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            if (isSelecting)
-              const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.5, color: _royalBlue),
-              )
-            else
-              const Icon(Icons.chevron_right_rounded, size: 22, color: _secondary),
-          ],
+              if (isSelecting)
+                const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.5, color: _royalBlue),
+                )
+              else
+                const Icon(Icons.chevron_right_rounded, size: 22, color: _secondary),
+            ],
+          ),
         ),
       ),
     );

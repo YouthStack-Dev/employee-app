@@ -262,13 +262,36 @@ class AppErrorMessages {
   // HTTP STATUS FALLBACKS
   // ─────────────────────────────────────────────────────────────────────────
 
+  static bool isStandardFallback(String? value) {
+    if (value == null) return false;
+    return value == loginFailed ||
+        value == otpFailed ||
+        value == bookingLoadFailed ||
+        value == bookingCreateFailed ||
+        value == bookingCancelFailed ||
+        value == bookingUpdateFailed ||
+        value == shiftLoadFailed ||
+        value == reviewFailed ||
+        value == alertFailed ||
+        value == chatFailed ||
+        value == messageSendFailed ||
+        value == announcementLoadFailed ||
+        value == notificationLoadFailed ||
+        value == nodalScanFailed ||
+        value == 'Something went wrong. Please try again.';
+  }
+
   static String fromStatusCode(int? statusCode, {String? context}) {
+    final contextualMessage = context?.trim();
+    if (contextualMessage != null && contextualMessage.isNotEmpty) {
+      return contextualMessage;
+    }
+
     switch (statusCode) {
       case 400:
-        return context ??
-            'The request couldn\'t be processed. Please check your input and try again.';
+        return 'The request couldn\'t be processed. Please check your input and try again.';
       case 401:
-        return 'Your session has expired. Please log in again.';
+        return sessionUnverified;
       case 403:
         return 'You don\'t have permission to perform this action.';
       case 404:
@@ -291,6 +314,25 @@ class AppErrorMessages {
     }
   }
 
+  /// Applies the same fallback policy used by the main resolver. Custom
+  /// context always wins; known generic fallbacks do not hide more actionable
+  /// status messages such as rate limiting or validation failures.
+  static String statusMessage(int? statusCode, {String? context}) {
+    final actionableStatus =
+        statusCode == 405 ||
+        statusCode == 422 ||
+        statusCode == 429 ||
+        statusCode == 500 ||
+        statusCode == 502 ||
+        statusCode == 503 ||
+        statusCode == 504;
+    final useCallerContext = !actionableStatus || !isStandardFallback(context);
+    return fromStatusCode(
+      statusCode,
+      context: useCallerContext ? context : null,
+    );
+  }
+
   // ─────────────────────────────────────────────────────────────────────────
   // NETWORK / CONNECTIVITY
   // ─────────────────────────────────────────────────────────────────────────
@@ -301,6 +343,10 @@ class AppErrorMessages {
       'The request is taking too long. Please check your connection and try again.';
   static const String serverDown =
       'Our servers are temporarily unavailable. Please try again in a few minutes.';
+  static const String sessionExpired =
+      'Your session has expired. Please log in again.';
+  static const String sessionUnverified =
+      'We couldn\'t verify your session. Please try again.';
 
   // ─────────────────────────────────────────────────────────────────────────
   // GENERIC FALLBACKS (per feature)
@@ -363,7 +409,12 @@ class AppErrorMessages {
         }
         return mapped;
       }
+      if (isSessionErrorCode(errorCode)) return sessionExpired;
     }
+
+    // Some deployments return a plain token-expiry sentence without an error
+    // code. That is still a confirmed expiry, not a generic load failure.
+    if (isSessionExpiryMessage(serverMessage)) return sessionExpired;
 
     // 2. On auth endpoints, a 401 without a known error code means invalid
     //    credentials (per API docs) — not an expired session.
@@ -372,13 +423,37 @@ class AppErrorMessages {
           'Invalid credentials. Please check your details and try again.';
     }
 
-    // 3. Try status code based message
+    // 3. Try status code based message. An unrecognised 401 is deliberately
+    //    not called an expired session: it may be an authorisation problem or
+    //    a temporary service failure. Callers can supply feature-specific copy.
     if (statusCode != null && statusCode >= 400) {
-      return fromStatusCode(statusCode, context: fallback);
+      return statusMessage(statusCode, context: fallback);
     }
 
     // 4. Use provided fallback
     return fallback ?? 'Something went wrong. Please try again.';
+  }
+
+  static bool isSessionErrorCode(String? code) {
+    final normalized = code?.trim().toUpperCase();
+    return normalized == 'TOKEN_EXPIRED' ||
+        normalized == 'INVALID_TOKEN' ||
+        normalized == 'TOKEN_INVALID' ||
+        normalized == 'SESSION_EXPIRED' ||
+        normalized == 'UNAUTHENTICATED' ||
+        normalized == 'NOT_AUTHENTICATED';
+  }
+
+  static bool isSessionExpiryMessage(String? message) {
+    final normalized = message?.trim().toLowerCase() ?? '';
+    if (normalized.isEmpty) return false;
+    return normalized.contains('token expired') ||
+        normalized.contains('token has expired') ||
+        normalized.contains('session expired') ||
+        normalized.contains('session has expired') ||
+        normalized.contains('invalid token') ||
+        normalized.contains('token invalid') ||
+        normalized.contains('jwt expired');
   }
 
   static String? _bookingUpdateStatusMessage(String? statusDetail) {

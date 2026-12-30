@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 import '../constants/app_theme.dart';
+import '../constants/error_messages.dart';
 import '../models/food_booking_model.dart';
+import '../providers/auth_provider.dart';
 import '../models/food_config_model.dart';
 import '../models/food_menu_model.dart';
 import '../services/food_service.dart';
@@ -30,10 +33,18 @@ import 'food_payment_screen.dart';
 /// partial failure re-submits only what failed. Client-computed prices
 /// are never sent — the server owns money.
 class FoodBookingBuilderScreen extends StatefulWidget {
-  const FoodBookingBuilderScreen({super.key, this.foodService});
+  const FoodBookingBuilderScreen({
+    super.key,
+    this.foodService,
+    this.embedded = false,
+  });
 
   /// Injectable for tests; defaults to the real [FoodService].
   final FoodService? foodService;
+
+  /// True when hosted in the dashboard, whose navigation bar is already
+  /// responsible for the bottom inset.
+  final bool embedded;
 
   @override
   State<FoodBookingBuilderScreen> createState() =>
@@ -307,7 +318,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       final fallback =
           result['error']?.toString() ??
           'Unable to load your food bookings. Please try again.';
-      _bookingsError = await _foodService.resolveAccessAwareError(fallback);
+      _bookingsError = await _foodService.resolveAccessAwareError(
+        fallback,
+        statusCode: result['statusCode'] as int?,
+        errorCode: result['errorCode']?.toString(),
+      );
     }
   }
 
@@ -371,7 +386,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       final fallback =
           result['error']?.toString() ??
           'Unable to load menus. Please try again.';
-      loadError = await _foodService.resolveAccessAwareError(fallback);
+      loadError = await _foodService.resolveAccessAwareError(
+        fallback,
+        statusCode: result['statusCode'] as int?,
+        errorCode: result['errorCode']?.toString(),
+      );
       if (!mounted) return;
     }
     setState(() {
@@ -384,7 +403,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             : <MenuPublication>[];
         sel.error = null;
       } else {
-        sel.menus = <MenuPublication>[];
         sel.error = loadError ?? 'Unable to load menus. Please try again.';
       }
     });
@@ -2202,6 +2220,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
+        bottom: !widget.embedded,
         child: Column(
           children: [
             Expanded(
@@ -2226,7 +2245,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                           ]),
                         ),
                       )
-                    else if (activeError != null)
+                    else if (activeError != null && activeMenus.isEmpty)
                       SliverFillRemaining(
                         hasScrollBody: true,
                         child: _centeredScrollable(
@@ -2247,6 +2266,13 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                           padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
                           child: Column(
                             children: [
+                              if (activeError != null) ...[
+                                _inlineError(
+                                  activeError,
+                                  () => _load(_activeDate, force: true),
+                                ),
+                                const SizedBox(height: 16),
+                              ],
                               for (final mealType in _mealOrder) ...[
                                 _mealSection(mealType),
                                 const SizedBox(height: 20),
@@ -2259,112 +2285,130 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 ),
               ),
             ),
+            if (widget.embedded) _cartBar(embedded: true),
           ],
         ),
       ),
-      bottomNavigationBar: _cartBar(),
+      bottomNavigationBar: widget.embedded ? null : _cartBar(),
     );
   }
 
   /// Sticky order summary (web `FoodCartBar`): basket tile, items added,
   /// estimated total, clear action and Review Order. The date · meal
   /// breakdown is on the Review Order page instead — the bar stays compact.
-  Widget _cartBar() {
-    return SafeArea(
-      child: Container(
-        key: const Key('cart_bar'),
-        margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: FoodColors.blue200),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x140F172A),
-              blurRadius: 16,
-              offset: Offset(0, -2),
+  Widget _cartBar({bool embedded = false}) {
+    final bar = Container(
+      key: const Key('cart_bar'),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: FoodColors.blue200),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x140F172A),
+            blurRadius: 16,
+            offset: Offset(0, -2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: FoodColors.blue100,
+              borderRadius: BorderRadius.circular(12),
             ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: FoodColors.blue100,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.shopping_basket_rounded,
-                color: FoodColors.blue700,
-                size: 18,
-              ),
+            child: const Icon(
+              Icons.shopping_basket_rounded,
+              color: FoodColors.blue700,
+              size: 18,
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Scale down rather than clip — the counts and the total
-                  // must always be readable.
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '$_totalQty ${_totalQty == 1 ? 'item' : 'items'} added',
-                      key: const Key('summary_combinations'),
-                      maxLines: 1,
-                      style: FxText.titleSm(color: FoodColors.slate900),
-                    ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Scale down rather than clip — the counts and the total
+                // must always be readable.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '$_totalQty ${_totalQty == 1 ? 'item' : 'items'} added',
+                    key: const Key('summary_combinations'),
+                    maxLines: 1,
+                    style: FxText.titleSm(color: FoodColors.slate900),
                   ),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Estimated total ₹${_money(_grandTotal)}',
-                      key: const Key('summary_total'),
-                      maxLines: 1,
-                      style: FxText.bodySm(color: FoodColors.slate500),
-                    ),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Estimated total ₹${_money(_grandTotal)}',
+                    key: const Key('summary_total'),
+                    maxLines: 1,
+                    style: FxText.bodySm(color: FoodColors.slate500),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            IconButton(
-              key: const Key('clear_cart'),
-              tooltip: 'Clear selection',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-              icon: const Icon(
-                Icons.close_rounded,
-                size: 18,
-                color: FoodColors.slate400,
-              ),
-              onPressed: _totalQty == 0 ? null : _confirmClearCart,
+          ),
+          IconButton(
+            key: const Key('clear_cart'),
+            tooltip: 'Clear selection',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+            icon: const Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: FoodColors.slate400,
             ),
-            FxPrimaryButton(
-              key: const Key('review_order'),
-              label: 'Review Order',
-              trailingIcon: Icons.arrow_forward_rounded,
-              height: 44,
-              radius: 12,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              gradient: _blueGradient,
-              boxShadow: const [],
-              onPressed: _totalQty == 0 ? null : _onReviewTap,
-            ),
-          ],
-        ),
+            onPressed: _totalQty == 0 ? null : _confirmClearCart,
+          ),
+          FxPrimaryButton(
+            key: const Key('review_order'),
+            label: 'Review Order',
+            trailingIcon: Icons.arrow_forward_rounded,
+            height: 44,
+            radius: 12,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            gradient: _blueGradient,
+            boxShadow: const [],
+            onPressed: _totalQty == 0 ? null : _onReviewTap,
+          ),
+        ],
       ),
     );
+    if (embedded) {
+      return Padding(padding: const EdgeInsets.only(bottom: 4), child: bar);
+    }
+    return SafeArea(child: bar);
   }
 
   /// Order Food / My Bookings pill tabs at the top of the screen — the web
   /// shell's tabs, with a Back affordance when the builder was pushed.
   /// Order Food is selected on this screen; My Bookings opens the history.
   Widget _tabs() {
+    if (widget.embedded) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+        child: Row(
+          children: [
+            Expanded(child: Text('Order Food', style: FxText.headlineMd())),
+            TextButton.icon(
+              onPressed: _openBookings,
+              icon: const Icon(Icons.receipt_long_rounded, size: 18),
+              label: const Text('My Bookings'),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 20, 6),
       child: Row(
@@ -3032,29 +3076,93 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     );
   }
 
+  Widget _inlineError(String error, VoidCallback onRetry) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: FoodColors.amber50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: FoodColors.amber200),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.info_outline_rounded,
+            color: FoodColors.amber700,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              error,
+              style: FxText.bodySm(color: FoodColors.slate700),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Try again',
+            onPressed: onRetry,
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color: FoodColors.blue700,
+              size: 20,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _errorView(String error, VoidCallback onRetry) {
+    AuthProvider? auth;
+    try {
+      auth = Provider.of<AuthProvider>(context, listen: false);
+    } catch (_) {
+      auth = null;
+    }
+    final sessionExpired =
+        (auth != null && auth.user == null) ||
+        error == AppErrorMessages.sessionExpired ||
+        error.toLowerCase().contains('session has expired');
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: FxColors.error,
-              size: 56,
+            Icon(
+              sessionExpired
+                  ? Icons.lock_outline_rounded
+                  : Icons.cloud_off_rounded,
+              color: FxColors.onSurfaceVariant,
+              size: 52,
             ),
             const SizedBox(height: 12),
             Text(
+              sessionExpired
+                  ? 'Please log in again'
+                  : 'We couldn\'t load meals',
+              textAlign: TextAlign.center,
+              style: FxText.headlineSm(),
+            ),
+            const SizedBox(height: 8),
+            Text(
               error,
               textAlign: TextAlign.center,
-              style: FxText.body(color: FxColors.error),
+              style: FxText.body(color: FxColors.onSurfaceVariant),
             ),
             const SizedBox(height: 18),
             FxPrimaryButton(
-              label: 'Try again',
-              leadingIcon: Icons.refresh_rounded,
-              onPressed: onRetry,
+              label: sessionExpired ? 'Log in again' : 'Try again',
+              leadingIcon: sessionExpired
+                  ? Icons.login_rounded
+                  : Icons.refresh_rounded,
+              onPressed: sessionExpired
+                  ? () => Navigator.pushNamedAndRemoveUntil(
+                      context,
+                      '/login',
+                      (route) => false,
+                    )
+                  : onRetry,
             ),
           ],
         ),

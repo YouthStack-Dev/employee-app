@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
-import 'schedules_screen.dart';
+import '../services/dashboard_events.dart';
 
 class BookingSuccessScreen extends StatelessWidget {
   final String? bookingId;
@@ -139,11 +139,9 @@ class BookingSuccessScreen extends StatelessWidget {
             width: double.infinity,
             child: ElevatedButton(
               onPressed: () {
-                // Navigate to Schedules/Home and clear stack
-                Navigator.pushAndRemoveUntil(
+                returnToDashboard(
                   context,
-                  MaterialPageRoute(builder: (context) => const SchedulesScreen()),
-                  (route) => false,
+                  bookingSuccessMessage: message,
                 );
               },
               style: ElevatedButton.styleFrom(

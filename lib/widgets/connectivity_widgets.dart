@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import '../constants/app_theme.dart';
 import '../services/connectivity_service.dart';
 
-/// A persistent banner that appears at the top when offline.
-/// Wraps the app's scaffold body — place it high in the widget tree.
+/// A non-layout-shifting offline indicator overlaid at the top of the app.
+///
+/// It floats above the current screen instead of inserting a banner into the
+/// layout, so connectivity changes never resize or jump the underlying UI.
 class ConnectivityBanner extends StatelessWidget {
   final Widget child;
   const ConnectivityBanner({super.key, required this.child});
@@ -14,55 +16,93 @@ class ConnectivityBanner extends StatelessWidget {
       listenable: ConnectivityService(),
       builder: (context, _) {
         final service = ConnectivityService();
-        return Column(
+        return Stack(
+          fit: StackFit.expand,
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              height: service.isOnline ? 0 : null,
-              child: service.isOnline
-                  ? const SizedBox.shrink()
-                  : MaterialBanner(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      backgroundColor: FxColors.error.withValues(alpha: 0.95),
-                      content: Row(
-                        children: [
-                          const Icon(Icons.wifi_off_rounded, color: Colors.white, size: 20),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Text(
-                                  'No Internet Connection',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  service.statusMessage,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ],
-                            ),
+            child,
+            if (!service.isOnline)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                    child: Semantics(
+                      container: true,
+                      liveRegion: true,
+                      label: 'No internet connection. ${service.statusMessage}',
+                      child: Material(
+                        color: FxColors.error,
+                        elevation: 4,
+                        borderRadius: BorderRadius.circular(14),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
                           ),
-                        ],
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => service.checkConnectivity(),
-                          child: const Text('RETRY', style: TextStyle(color: Colors.white, fontSize: 12)),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.wifi_off_rounded,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Text(
+                                      'No internet connection',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                    Text(
+                                      service.statusMessage,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 10.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: service.checkConnectivity,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  minimumSize: const Size(0, 32),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  textStyle: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                                child: const Text('RETRY'),
+                              ),
+                            ],
+                          ),
                         ),
-                      ],
+                      ),
                     ),
-            ),
-            Expanded(child: child),
+                  ),
+                ),
+              ),
           ],
         );
       },

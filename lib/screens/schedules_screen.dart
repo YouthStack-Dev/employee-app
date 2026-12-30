@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_theme.dart';
+import '../constants/error_messages.dart';
 import '../models/booking_model.dart';
 import '../models/shift_model.dart';
 import '../providers/announcement_provider.dart';
@@ -15,7 +16,8 @@ import '../providers/chat_provider.dart';
 import '../providers/nodal_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/time_format_provider.dart';
-import '../services/api_service.dart' show parseActiveModules;
+import '../services/api_service.dart' show ApiError, parseActiveModules;
+import '../services/dashboard_events.dart';
 import '../services/review_service.dart';
 import '../services/shift_service.dart';
 import '../widgets/fx_widgets.dart';
@@ -54,6 +56,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   String? _bookingSuccessMessage;
   bool _bookingSuccessMessageInitialized = false;
   bool _showOrgSwitchBanner = false;
+  String _orgSwitchBannerText = 'Organization switched';
   Timer? _orgSwitchBannerTimer;
   List<String>? _activeModules;
   bool _modulesWereConfigured = false;
@@ -62,35 +65,81 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   bool _shiftsLoading = false;
   String? _shiftsError;
   int _requestGeneration = 0;
+  int _bookingRequestGeneration = 0;
+  int _historyRequestGeneration = 0;
+  int _tenantListGeneration = 0;
   String? _bookingFetchError;
   bool _upcomingRefreshInFlight = false;
 
   @override
   void initState() {
     super.initState();
+    DashboardEvents.current.addListener(_onDashboardMessage);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _consumeDashboardMessage();
       _refreshUpcomingData();
       _loadSwitchableTenants();
     });
   }
 
-  Future<void> _loadShiftsAndModules() async {
-    // Capture current request generation to detect stale results later
-    final int requestGen = _requestGeneration;
-
-    // Use request generation to prevent stale responses
+  @override
+  void dispose() {
+    DashboardEvents.current.removeListener(_onDashboardMessage);
+    _orgSwitchBannerTimer?.cancel();
     _requestGeneration++;
+    _bookingRequestGeneration++;
+    _historyRequestGeneration++;
+    _tenantListGeneration++;
+    super.dispose();
+  }
 
-    // Check mounted before async operation
+  void _onDashboardMessage() {
+    if (!mounted || DashboardEvents.current.value == null) return;
+    _consumeDashboardMessage();
+  }
+
+  void _consumeDashboardMessage() {
+    final event = DashboardEvents.consume();
+    if (event == null || !mounted) return;
+    setState(() => _bookingSuccessMessage = event.text);
+    if (event.refreshBookings) {
+      final user = Provider.of<AuthProvider>(context, listen: false).user;
+      if (user?.employeeId != null) unawaited(_refreshBookings());
+    }
+  }
+
+  bool _isCurrentShiftRequest(int generation, String? tenantId) {
+    if (!mounted || _requestGeneration != generation) return false;
+    return Provider.of<AuthProvider>(context, listen: false).user?.tenantId ==
+        tenantId;
+  }
+
+  Future<void> _loadShiftsAndModules() async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final user = auth.user;
+    if (user == null) {
+      if (mounted) {
+        setState(() {
+          _activeModules = null;
+          _modulesWereConfigured = false;
+          _shiftMap = {};
+          _shiftsLoaded = true;
+          _shiftsLoading = false;
+          _shiftsError = null;
+        });
+      }
+      return;
+    }
+    final tenantId = user.tenantId;
+    final requestGeneration = ++_requestGeneration;
     if (!mounted) return;
 
-    // Distinguish missing/null/malformed configuration from explicit lists
     final prefs = await SharedPreferences.getInstance();
     final modules = parseActiveModules(prefs.getString('active_modules'));
+    if (!_isCurrentShiftRequest(requestGeneration, tenantId)) return;
 
     if (modules == null) {
-      // Missing, null, malformed, or non-list configuration: show all bookings
-      if (_requestGeneration != requestGen + 1) return;
       setState(() {
         _activeModules = null;
         _modulesWereConfigured = false;
@@ -102,12 +151,9 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       return;
     }
 
-    _activeModules = modules;
-
-    // If explicitly empty list, mark as configured without loading shifts
-    if ((_activeModules ?? []).isEmpty) {
-      if (_requestGeneration != requestGen + 1) return;
+    if (modules.isEmpty) {
       setState(() {
+        _activeModules = modules;
         _modulesWereConfigured = true;
         _shiftsLoaded = true;
         _shiftsLoading = false;
@@ -117,9 +163,8 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       return;
     }
 
-    // If one or both modules are enabled, load shift data
-    if (_requestGeneration != requestGen + 1) return;
     setState(() {
+      _activeModules = modules;
       _modulesWereConfigured = true;
       _shiftsLoading = true;
       _shiftsError = null;
@@ -127,47 +172,54 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
 
     try {
       final result = await ShiftService().fetchShifts();
+      if (!_isCurrentShiftRequest(requestGeneration, tenantId)) return;
 
-      if (!mounted) return;
-      if (_requestGeneration != requestGen + 1) return;
-
-      if (result['success']) {
-        final all = (result['shifts']['all'] as List).cast<Shift>();
-        final Map<int, String> shiftMap = {};
-        for (final s in all) {
-          if (s.shiftId != null) {
-            final pickup = (s.pickupType ?? '').toString().trim().toLowerCase();
-            shiftMap[s.shiftId!] = pickup;
+      if (result['success'] == true && result['shifts'] is Map) {
+        final shiftsData = result['shifts'] as Map;
+        final all = shiftsData['all'] is List
+            ? (shiftsData['all'] as List).whereType<Shift>()
+            : const <Shift>[];
+        final shiftMap = <int, String>{};
+        for (final shift in all) {
+          if (shift.shiftId != null) {
+            final pickup = (shift.pickupType ?? '')
+                .toString()
+                .trim()
+                .toLowerCase();
+            shiftMap[shift.shiftId!] = pickup;
           }
         }
         setState(() {
           _shiftMap = shiftMap;
           _shiftsLoaded = true;
           _shiftsLoading = false;
+          _shiftsError = null;
         });
       } else {
-        if (_requestGeneration != requestGen + 1) return;
         setState(() {
           _shiftsLoaded = true;
           _shiftsLoading = false;
-          _shiftsError = result['error'] ?? 'Failed to load shifts';
+          _shiftsError =
+              result['error']?.toString() ?? AppErrorMessages.shiftLoadFailed;
         });
       }
-    } on DioException catch (_) {
-      if (!mounted) return;
-      if (_requestGeneration != requestGen + 1) return;
+    } on DioException catch (e) {
+      if (!_isCurrentShiftRequest(requestGeneration, tenantId)) return;
       setState(() {
         _shiftsLoaded = true;
         _shiftsLoading = false;
-        _shiftsError = 'Shift API failure';
+        _shiftsError = ApiError.resolve(
+          e,
+          feature: 'shift',
+          fallback: AppErrorMessages.shiftLoadFailed,
+        );
       });
     } catch (_) {
-      if (!mounted) return;
-      if (_requestGeneration != requestGen + 1) return;
+      if (!_isCurrentShiftRequest(requestGeneration, tenantId)) return;
       setState(() {
         _shiftsLoaded = true;
         _shiftsLoading = false;
-        _shiftsError = 'Shift loading error';
+        _shiftsError = AppErrorMessages.shiftLoadFailed;
       });
     }
   }
@@ -288,7 +340,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Organization switched',
+                _orgSwitchBannerText,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: FxText.body(
@@ -313,9 +365,16 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   }
 
   void _showOrganizationSwitchedMessage() {
+    final user = Provider.of<AuthProvider>(context, listen: false).user;
+    final tenantName = user?.tenantName?.trim();
     _orgSwitchBannerTimer?.cancel();
     if (mounted) {
-      setState(() => _showOrgSwitchBanner = true);
+      setState(() {
+        _orgSwitchBannerText = tenantName == null || tenantName.isEmpty
+            ? 'Organization switched'
+            : 'Switched to $tenantName';
+        _showOrgSwitchBanner = true;
+      });
     }
     _orgSwitchBannerTimer = Timer(const Duration(seconds: 4), () {
       if (!mounted) return;
@@ -324,13 +383,26 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   }
 
   Future<void> _loadSwitchableTenants() async {
-    final tenants = await Provider.of<AuthProvider>(
-      context,
-      listen: false,
-    ).getSwitchableTenants();
-    if (!mounted) return;
-    if (tenants.length != _switchableTenants.length) {
-      setState(() => _switchableTenants = tenants);
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final tenantId = auth.user?.tenantId;
+    final generation = ++_tenantListGeneration;
+    try {
+      final tenants = await auth.getSwitchableTenants();
+      if (!mounted ||
+          generation != _tenantListGeneration ||
+          auth.user?.tenantId != tenantId) {
+        return;
+      }
+      final oldIds = _switchableTenants
+          .map((t) => (t['tenant_id'] ?? t['id'] ?? '').toString())
+          .join(',');
+      final newIds = tenants
+          .map((t) => (t['tenant_id'] ?? t['id'] ?? '').toString())
+          .join(',');
+      if (oldIds != newIds) setState(() => _switchableTenants = tenants);
+    } catch (_) {
+      // Organization switching is optional; a preference/API problem must not
+      // turn the whole dashboard into an error state.
     }
   }
 
@@ -339,36 +411,49 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
       context,
       MaterialPageRoute(builder: (_) => const TenantSwitchScreen()),
     );
-    if (switched == true && mounted) {
-      // Invalidate any in-flight shift request.
-      _requestGeneration++;
+    if (switched != true || !mounted) return;
 
-      // Clear tenant-scoped data so the previous tenant's content never leaks
-      // into the newly selected organization.
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    setState(() {
+      _requestGeneration++;
+      _bookingRequestGeneration++;
+      _historyRequestGeneration++;
+      _bottomIndex = 0;
+      _segmentIndex = 0;
+      _isActiveCardExpanded = true;
+      _switchableTenants = [];
+      _activeModules = null;
+      _modulesWereConfigured = false;
       _shiftMap = {};
       _shiftsLoaded = false;
       _shiftsLoading = true;
       _shiftsError = null;
       _bookingFetchError = null;
-      Provider.of<BookingProvider>(context, listen: false).clearSessionState();
-      Provider.of<AnnouncementProvider>(
-        context,
-        listen: false,
-      ).clearSessionState();
-      Provider.of<ChatProvider>(context, listen: false).clearSessionState();
-      Provider.of<NodalProvider>(context, listen: false).clearSessionState();
-      Provider.of<NotificationProvider>(
-        context,
-        listen: false,
-      ).clearSessionState();
+      _bookingSuccessMessage = null;
+      _upcomingRefreshInFlight = false;
+    });
 
-      // Read new tenant's configuration and fetch shifts.
-      await _loadShiftsAndModules();
-      await _loadSwitchableTenants();
+    // Clear tenant-scoped data so the previous tenant's content never leaks
+    // into the newly selected organization.
+    Provider.of<BookingProvider>(context, listen: false).clearSessionState();
+    Provider.of<AnnouncementProvider>(
+      context,
+      listen: false,
+    ).clearSessionState();
+    Provider.of<ChatProvider>(context, listen: false).clearSessionState();
+    Provider.of<NodalProvider>(context, listen: false).clearSessionState();
+    Provider.of<NotificationProvider>(
+      context,
+      listen: false,
+    ).clearSessionState();
 
-      _showOrganizationSwitchedMessage();
-      _refreshBookings();
-    }
+    _showOrganizationSwitchedMessage();
+    unawaited(_loadShiftsAndModules());
+    unawaited(_loadSwitchableTenants());
+    unawaited(_refreshBookings());
+
+    // The Food tab is keyed by tenant and will start with a fresh cart/menu.
+    assert(auth.user != null);
   }
 
   Future<void> _refreshUpcomingData() async {
@@ -382,59 +467,92 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   }
 
   Future<void> _refreshBookings() async {
-    final user = Provider.of<AuthProvider>(context, listen: false).user;
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final user = auth.user;
     if (user?.employeeId == null) {
       if (mounted) setState(() => _bookingFetchError = null);
       return;
     }
-    if (mounted) setState(() => _bookingFetchError = null);
-    Provider.of<AnnouncementProvider>(
+
+    final requestGeneration = ++_bookingRequestGeneration;
+    final tenantId = user!.tenantId;
+    setState(() => _bookingFetchError = null);
+    final announcementProvider = Provider.of<AnnouncementProvider>(
       context,
       listen: false,
-    ).fetchInbox(refresh: true);
+    );
+    unawaited(announcementProvider.fetchInbox(refresh: true));
+
     final now = DateTime.now();
     final start = now.subtract(const Duration(days: 1));
     final end = start.add(const Duration(days: 8));
     final fmt = DateFormat('yyyy-MM-dd');
-    await Provider.of<BookingProvider>(context, listen: false).fetchBookings(
-      user!.employeeId!,
+    final bookingProvider = Provider.of<BookingProvider>(
+      context,
+      listen: false,
+    );
+    await bookingProvider.fetchBookings(
+      user.employeeId!,
       startDate: fmt.format(start),
       endDate: fmt.format(end),
       type: BookingType.home,
     );
-    if (!mounted) return;
-    final bookingError = Provider.of<BookingProvider>(
-      context,
-      listen: false,
-    ).error;
-    setState(() => _bookingFetchError = bookingError);
+    if (!mounted ||
+        requestGeneration != _bookingRequestGeneration ||
+        auth.user?.tenantId != tenantId) {
+      return;
+    }
+    setState(
+      () => _bookingFetchError = bookingProvider.errorFor(BookingType.home),
+    );
   }
 
-  void _fetchHistoryBookings(DateTime date) {
-    final user = Provider.of<AuthProvider>(context, listen: false).user;
+  Future<void> _fetchHistoryBookings(DateTime date) async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final user = auth.user;
     if (user?.employeeId == null) return;
+    final requestGeneration = ++_historyRequestGeneration;
+    final tenantId = user!.tenantId;
     final fmt = DateFormat('yyyy-MM-dd');
-    Provider.of<BookingProvider>(context, listen: false).fetchBookings(
-      user!.employeeId!,
+    final bookingProvider = Provider.of<BookingProvider>(
+      context,
+      listen: false,
+    );
+    await bookingProvider.fetchBookings(
+      user.employeeId!,
       startDate: fmt.format(date),
       endDate: fmt.format(date),
       type: BookingType.history,
     );
+    if (!mounted ||
+        requestGeneration != _historyRequestGeneration ||
+        auth.user?.tenantId != tenantId) {
+      return;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    if (auth.user == null && auth.sessionMessage != null) {
+      return _buildSignedOutState(auth.sessionMessage);
+    }
+
     final successBanner = _bookingSuccessBanner();
     final orgSwitchBanner = _orgSwitchBanner();
+    final canCreateBooking =
+        !(_modulesWereConfigured && (_activeModules ?? []).isEmpty);
     return Scaffold(
       backgroundColor: FxColors.background,
-      extendBody: true,
       body: SafeArea(
         bottom: false,
         child: _bottomIndex == 2
             ? _buildProfilePage()
             : (_bottomIndex == 1
-                  ? const FoodBookingBuilderScreen()
+                  ? FoodBookingBuilderScreen(
+                      key: ValueKey('food-${auth.user?.tenantId ?? ''}'),
+                      embedded: true,
+                    )
                   : (_segmentIndex == 0 ? _buildUpcoming() : _buildPast())),
       ),
       bottomSheet: (successBanner == null && orgSwitchBanner == null)
@@ -484,19 +602,14 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     ),
                   ),
                 ),
-                if (_segmentIndex == 0)
+                if (_segmentIndex == 0 && canCreateBooking)
                   Container(
                     margin: const EdgeInsets.only(bottom: 24),
                     child: Semantics(
                       button: true,
                       label: 'Create new booking',
                       child: GestureDetector(
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const CreateBookingScreen(),
-                          ),
-                        ),
+                        onTap: _openCreateBooking,
                         child: Container(
                           width: 60,
                           height: 60,
@@ -545,7 +658,6 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                 return false;
               }
 
-              // Do not show past non-active rides in upcoming
               if (b.date != null) {
                 final d = DateTime.tryParse(b.date!);
                 if (d != null) {
@@ -570,6 +682,8 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
             .length;
         final int todayCount = today.length + todayActiveCount;
         final laterCount = scheduled.length - today.length;
+        final moduleDisabled =
+            _modulesWereConfigured && (_activeModules ?? []).isEmpty;
         final requiresShiftMetadata = _classificationRequiresShiftMetadata();
         final waitingForShiftMetadata =
             requiresShiftMetadata && (_shiftsLoading || !_shiftsLoaded);
@@ -578,15 +692,19 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
         final shiftsErrorBanner = loadError == _shiftsError
             ? null
             : _shiftsErrorBanner();
+        final hasBookings = filteredInWindow.isNotEmpty;
         final showSkeleton =
             loadError == null &&
+            !hasBookings &&
             (waitingForShiftMetadata ||
-                (provider.isLoading && filteredInWindow.isEmpty));
+                provider.isLoadingFor(BookingType.home));
+        final showInlineError = loadError != null && hasBookings;
 
         return RefreshIndicator(
           color: FxColors.primary,
           onRefresh: _refreshUpcomingData,
           child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(child: _buildAppHeader()),
               SliverPadding(
@@ -596,16 +714,34 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                     FxSegmented(
                       labels: const ['Upcoming Rides', 'Past Rides'],
                       selectedIndex: _segmentIndex,
-                      onChanged: (i) => setState(() {
-                        _segmentIndex = i;
-                        if (i == 1) _fetchHistoryBookings(_selectedHistoryDate);
-                      }),
+                      onChanged: (i) {
+                        setState(() => _segmentIndex = i);
+                        if (i == 1) {
+                          unawaited(
+                            _fetchHistoryBookings(_selectedHistoryDate),
+                          );
+                        }
+                      },
                     ),
                     const SizedBox(height: 12),
+                    if (provider.isRefreshingHome && hasBookings)
+                      const LinearProgressIndicator(
+                        minHeight: 2,
+                        color: FxColors.primary,
+                        backgroundColor: FxColors.surfaceContainerHigh,
+                      ),
                     if (shiftsErrorBanner != null)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.only(top: 12),
                         child: shiftsErrorBanner,
+                      ),
+                    if (showInlineError)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: _inlineLoadError(
+                          loadError,
+                          _refreshUpcomingData,
+                        ),
                       ),
                     const SizedBox(height: 16),
                     Row(
@@ -618,8 +754,12 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    if (loadError != null)
-                      _loadErrorState(loadError, _refreshUpcomingData)
+                    if (loadError != null && !hasBookings)
+                      _loadErrorState(
+                        loadError,
+                        _refreshUpcomingData,
+                        loading: provider.isLoadingFor(BookingType.home),
+                      )
                     else if (showSkeleton)
                       _rideLoadingState(
                         message: waitingForShiftMetadata
@@ -638,11 +778,14 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                       if (today.isEmpty && activeRide == null)
                         _emptyState(
                           Icons.directions_car_outlined,
-                          (_activeModules != null &&
-                                  _modulesWereConfigured &&
-                                  (_activeModules ?? []).isEmpty)
-                              ? 'No shift module is currently enabled.'
+                          moduleDisabled
+                              ? 'Ride booking isn\'t enabled'
                               : 'No rides scheduled for today',
+                          subtitle: moduleDisabled
+                              ? 'Please contact your transport coordinator if you need this module enabled.'
+                              : 'New bookings will appear here. You can pull down to refresh.',
+                          actionLabel: moduleDisabled ? null : 'Book a ride',
+                          onAction: moduleDisabled ? null : _openCreateBooking,
                         ),
                       const SizedBox(height: 12),
                       if (laterCount > 0)
@@ -680,8 +823,13 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
 
   Widget _buildAppHeader() {
     final user = context.watch<AuthProvider>().user;
-    final tenantId = user?.tenantId ?? 'Welcome';
-    final canSwitch = _switchableTenants.isNotEmpty;
+    final tenantName = user?.tenantName?.trim();
+    final tenantId = tenantName != null && tenantName.isNotEmpty
+        ? tenantName
+        : (user?.name?.trim().isNotEmpty ?? false
+              ? user!.name!.trim()
+              : user?.tenantId ?? 'Welcome');
+    final canSwitch = user != null && _switchableTenants.isNotEmpty;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
@@ -1658,63 +1806,76 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
                 a.shiftTime ?? a.pickupTime ?? '',
               ),
             );
+        final historyLoading = provider.isLoadingFor(BookingType.history);
+        final historyError = provider.errorFor(BookingType.history);
+        final hasHistory = filtered.isNotEmpty;
 
-        return CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(child: _buildAppHeader()),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  FxSegmented(
-                    labels: const ['Upcoming Rides', 'Past Rides'],
-                    selectedIndex: _segmentIndex,
-                    onChanged: (i) => setState(() => _segmentIndex = i),
-                  ),
-                  const SizedBox(height: 12),
-                  _historyDateBar(),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FxSecondaryButton(
-                          icon: Icons.calendar_month_rounded,
-                          label: 'Bookings',
-                          background: FxColors.primary.withValues(alpha: 0.1),
-                          foreground: FxColors.primary,
-                          onPressed: () {},
+        return RefreshIndicator(
+          color: FxColors.primary,
+          onRefresh: () => _fetchHistoryBookings(_selectedHistoryDate),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: _buildAppHeader()),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    FxSegmented(
+                      labels: const ['Upcoming Rides', 'Past Rides'],
+                      selectedIndex: _segmentIndex,
+                      onChanged: (i) => setState(() => _segmentIndex = i),
+                    ),
+                    const SizedBox(height: 12),
+                    _historyDateBar(),
+                    const SizedBox(height: 20),
+                    if (provider.isRefreshingHistory && hasHistory)
+                      const LinearProgressIndicator(
+                        minHeight: 2,
+                        color: FxColors.primary,
+                        backgroundColor: FxColors.surfaceContainerHigh,
+                      ),
+                    if (historyError != null && hasHistory)
+                      _inlineLoadError(
+                        historyError,
+                        () => _fetchHistoryBookings(_selectedHistoryDate),
+                      ),
+                    const SizedBox(height: 12),
+                    if (historyError != null && !hasHistory)
+                      _loadErrorState(
+                        historyError,
+                        () => _fetchHistoryBookings(_selectedHistoryDate),
+                        loading: historyLoading,
+                      )
+                    else if (historyLoading && !hasHistory)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Column(
+                          children: [
+                            SkeletonRideCard(),
+                            SkeletonRideCard(),
+                            SkeletonRideCard(),
+                          ],
+                        ),
+                      )
+                    else if (filtered.isEmpty)
+                      _emptyState(
+                        Icons.history_toggle_off,
+                        'No rides found for ${DateFormat('MMM d').format(_selectedHistoryDate)}',
+                        subtitle: 'Choose another date to look for past rides.',
+                      )
+                    else
+                      ...filtered.map(
+                        (b) => Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: _scheduledRideCard(b, isHistory: true),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  if (provider.isLoading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Column(
-                        children: [
-                          SkeletonRideCard(),
-                          SkeletonRideCard(),
-                          SkeletonRideCard(),
-                        ],
-                      ),
-                    )
-                  else if (filtered.isEmpty)
-                    _emptyState(
-                      Icons.history_toggle_off,
-                      'No rides found for ${DateFormat('MMM d').format(_selectedHistoryDate)}',
-                    )
-                  else
-                    ...filtered.map(
-                      (b) => Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: _scheduledRideCard(b, isHistory: true),
-                      ),
-                    ),
-                ]),
+                  ]),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -1786,29 +1947,45 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     );
   }
 
-  Widget _loadErrorState(String message, VoidCallback onRetry) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 28),
-      child: Center(
+  Widget _loadErrorState(
+    String message,
+    VoidCallback onRetry, {
+    bool loading = false,
+  }) {
+    final isOffline =
+        message.toLowerCase().contains('internet') ||
+        message.toLowerCase().contains('connection');
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: FxColors.error,
+            Icon(
+              isOffline ? Icons.wifi_off_rounded : Icons.cloud_off_rounded,
+              color: FxColors.onSurfaceVariant,
               size: 48,
             ),
             const SizedBox(height: 12),
             Text(
+              isOffline
+                  ? 'You\'re offline'
+                  : 'We couldn\'t load your rides',
+              textAlign: TextAlign.center,
+              style: FxText.headlineSm(),
+            ),
+            const SizedBox(height: 8),
+            Text(
               message,
               textAlign: TextAlign.center,
-              style: FxText.body(color: FxColors.error),
+              style: FxText.body(color: FxColors.onSurfaceVariant),
             ),
             const SizedBox(height: 18),
             FxPrimaryButton(
               label: 'Try again',
               leadingIcon: Icons.refresh_rounded,
-              onPressed: onRetry,
+              loading: loading,
+              onPressed: loading ? null : onRetry,
             ),
           ],
         ),
@@ -1816,11 +1993,49 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     );
   }
 
-  Widget _emptyState(IconData icon, String label) {
+  Widget _inlineLoadError(String message, VoidCallback onRetry) {
+    return FxTonalCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.info_outline_rounded,
+            color: FxColors.onSurfaceVariant,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '$message Showing your last update.',
+              style: FxText.bodySm(color: FxColors.onSurfaceVariant),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Try again',
+            onPressed: onRetry,
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color: FxColors.primary,
+              size: 20,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyState(
+    IconData icon,
+    String label, {
+    String? subtitle,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48),
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 12),
       child: Center(
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               padding: const EdgeInsets.all(20),
@@ -1830,21 +2045,102 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
               ),
               child: Icon(
                 icon,
-                size: 48,
+                size: 44,
                 color: FxColors.primary.withValues(alpha: 0.6),
               ),
             ),
             const SizedBox(height: 16),
-            Text(label, style: FxText.body(color: FxColors.onSurfaceVariant)),
-            const SizedBox(height: 6),
             Text(
-              'Pull down to refresh',
-              style: FxText.bodySm(color: FxColors.outline),
+              label,
+              textAlign: TextAlign.center,
+              style: FxText.body(
+                color: FxColors.onSurfaceVariant,
+              ).copyWith(fontWeight: FontWeight.w600),
             ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: FxText.bodySm(color: FxColors.outline),
+              ),
+            ],
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 18),
+              FxSecondaryButton(
+                label: actionLabel,
+                icon: Icons.add_rounded,
+                onPressed: onAction,
+              ),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildSignedOutState(String? message) {
+    return Scaffold(
+      key: const Key('dashboard_signed_out'),
+      backgroundColor: FxColors.background,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(28),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: FxColors.primaryContainer.withValues(alpha: 0.15),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.lock_outline_rounded,
+                      color: FxColors.primary,
+                      size: 42,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Please log in to continue',
+                    textAlign: TextAlign.center,
+                    style: FxText.headlineMd(),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    message ?? 'Please log in to view your rides and bookings.',
+                    textAlign: TextAlign.center,
+                    style: FxText.body(color: FxColors.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 22),
+                  FxPrimaryButton(
+                    label: 'Log in again',
+                    leadingIcon: Icons.login_rounded,
+                    onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                      context,
+                      '/login',
+                      (route) => false,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCreateBooking() async {
+    final created = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const CreateBookingScreen()),
+    );
+    if (created == true && mounted) unawaited(_refreshBookings());
   }
 
   String _formatTime(Booking b) {

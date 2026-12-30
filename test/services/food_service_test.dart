@@ -475,7 +475,8 @@ void main() {
       ).createBooking(publicationId: 'pub_9', itemQuantities: {'pit_9': 3});
 
       expect(result['success'], isFalse);
-      expect(result['error'], contains('log in again'));
+      expect(result['error'], contains('Food ordering'));
+      expect(result['error'], isNot(contains('session has expired')));
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('access_token'), 'test-token');
       expect(prefs.getString('refresh_token'), isNull);

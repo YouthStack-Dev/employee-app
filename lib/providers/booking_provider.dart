@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../models/booking_model.dart';
 import '../services/booking_service.dart';
@@ -11,55 +10,66 @@ class BookingProvider with ChangeNotifier {
 
   final BookingService _bookingService;
   int _requestGeneration = 0;
-  final Set<int> _activeRequests = <int>{};
+  int _sessionGeneration = 0;
+  int _activeMutations = 0;
   final Map<BookingType, int> _latestFetchGenerationByType =
       <BookingType, int>{};
+  final Map<BookingType, bool> _loadingByType = <BookingType, bool>{
+    BookingType.home: false,
+    BookingType.history: false,
+  };
+  final Map<BookingType, String?> _errorByType = <BookingType, String?>{};
 
   List<Booking> _homeBookings = [];
   List<Booking> _historyBookings = [];
-
-  bool _isLoading = false;
-  String? _error;
+  String? _mutationError;
 
   List<Booking> get homeBookings => _homeBookings;
   List<Booking> get historyBookings => _historyBookings;
 
-  // Backward compatibility getter if needed, but better to force usage of specific lists
-  // List<Booking> get bookings => _homeBookings;
+  /// Compatibility getters for screens that show the upcoming-bookings state.
+  bool get isLoading => isLoadingFor(BookingType.home) || _isMutationLoading;
+  String? get error => errorFor(BookingType.home) ?? _mutationError;
 
-  bool get isLoading => _isLoading;
-  String? get error => _error;
+  bool get _isMutationLoading => _activeMutations > 0;
+
+  bool isLoadingFor(BookingType type) => _loadingByType[type] ?? false;
+  String? errorFor(BookingType type) => _errorByType[type];
+
+  bool get isRefreshingHome =>
+      isLoadingFor(BookingType.home) && _homeBookings.isNotEmpty;
+  bool get isRefreshingHistory =>
+      isLoadingFor(BookingType.history) && _historyBookings.isNotEmpty;
 
   /// Clears all booking data and invalidates in-flight requests. Called on
   /// logout, forced session expiry and tenant switches.
   void clearSessionState() {
+    _sessionGeneration++;
     _requestGeneration++;
-    _activeRequests.clear();
+    _activeMutations = 0;
     _latestFetchGenerationByType.clear();
+    _loadingByType[BookingType.home] = false;
+    _loadingByType[BookingType.history] = false;
+    _errorByType.clear();
     _homeBookings = [];
     _historyBookings = [];
-    _isLoading = false;
-    _error = null;
+    _mutationError = null;
     notifyListeners();
   }
 
-  int _beginRequest() {
-    final int generation = ++_requestGeneration;
-    _activeRequests.add(generation);
-    _isLoading = true;
-    return generation;
-  }
-
-  void _finishRequest(int generation) {
-    _activeRequests.remove(generation);
-    _isLoading = _activeRequests.isNotEmpty;
+  void clearErrorFor(BookingType type) {
+    if (_errorByType[type] == null) return;
+    _errorByType[type] = null;
+    notifyListeners();
   }
 
   Future<Map<String, dynamic>> cancelBooking(
     int bookingId, {
     String? reason,
   }) async {
-    final int generation = _beginRequest();
+    final sessionGeneration = _sessionGeneration;
+    _activeMutations++;
+    _mutationError = null;
     notifyListeners();
 
     try {
@@ -67,27 +77,31 @@ class BookingProvider with ChangeNotifier {
         bookingId,
         reason: reason,
       );
+      if (sessionGeneration != _sessionGeneration) return result;
 
-      if (result['success']) {
-        // Update status locally instead of removing, as per user request
+      if (result['success'] == true) {
+        // Update status locally instead of removing, as per user request.
         _updateBookingStatusLocally(bookingId, 'Cancelled');
-        _error = null;
+        _mutationError = null;
       } else {
-        _error = result['error'];
+        _mutationError =
+            result['error']?.toString() ??
+            'Unable to cancel your booking. Please try again.';
       }
-
       return result;
-    } catch (e) {
-      _error = 'Unexpected error: $e';
-      return {'success': false, 'error': _error};
+    } catch (_) {
+      const message = 'Unable to cancel your booking. Please try again.';
+      if (sessionGeneration == _sessionGeneration) _mutationError = message;
+      return {'success': false, 'error': message};
     } finally {
-      _finishRequest(generation);
+      if (sessionGeneration == _sessionGeneration && _activeMutations > 0) {
+        _activeMutations--;
+      }
       notifyListeners();
     }
   }
 
   void _updateBookingStatusLocally(int id, String newStatus) {
-    // Helper to update status in both lists if present
     for (int i = 0; i < _homeBookings.length; i++) {
       if (_homeBookings[i].id == id) {
         _homeBookings[i] = _homeBookings[i].copyWith(status: newStatus);
@@ -106,84 +120,60 @@ class BookingProvider with ChangeNotifier {
     String? endDate,
     BookingType type = BookingType.home,
   }) async {
-    final int generation = _beginRequest();
+    final sessionGeneration = _sessionGeneration;
+    final generation = ++_requestGeneration;
     _latestFetchGenerationByType[type] = generation;
 
-    if (type == BookingType.home) {
-      _homeBookings = [];
-    }
-    _error = null;
+    // Keep previously loaded rides visible while refreshing. Only the first
+    // load for a type needs skeleton placeholders.
+    _loadingByType[type] = true;
+    _errorByType[type] = null;
     notifyListeners();
 
-    debugPrint(
-      '🔵 PROVIDER: Calling fetchBookings for employeeId=$employeeId, type=$type',
-    );
     try {
       final result = await _bookingService.fetchBookings(
         employeeId: employeeId,
         startDate: startDate,
         endDate: endDate,
       );
-      final bool isLatest = _latestFetchGenerationByType[type] == generation;
-
-      if (!isLatest) {
+      if (sessionGeneration != _sessionGeneration ||
+          _latestFetchGenerationByType[type] != generation) {
         return;
       }
 
-      debugPrint(
-        '🔵 PROVIDER: Result success=${result['success']}, error=${result['error']}',
-      );
-
-      if (result['success']) {
+      if (result['success'] == true) {
         final rawData = result['data'];
-        debugPrint(
-          '🔵 PROVIDER: rawData type=${rawData.runtimeType}, length=${rawData is List ? rawData.length : 'N/A'}',
-        );
-        List<Booking> fetched = [];
-
-        if (rawData is List) {
-          try {
-            fetched = rawData.cast<Booking>();
-          } catch (e) {
-            debugPrint(
-              '🔵 PROVIDER: cast<Booking> failed: $e, using List.from fallback',
-            );
-            // Fallback if cast fails
-            fetched = List<Booking>.from(rawData);
-          }
-        }
-
-        debugPrint(
-          '🔵 PROVIDER: fetched ${fetched.length} bookings for type=$type',
-        );
-        if (fetched.isNotEmpty) {
-          debugPrint(
-            '🔵 PROVIDER: First booking id=${fetched[0].id}, status=${fetched[0].status}, date=${fetched[0].date}',
-          );
+        var fetched = <Booking>[];
+        if (rawData is List<Booking>) {
+          fetched = List<Booking>.from(rawData);
+        } else if (rawData is List) {
+          fetched = List<Booking>.from(rawData.whereType<Booking>());
         }
 
         if (type == BookingType.home) {
           _homeBookings = fetched;
-          debugPrint(
-            '🔵 PROVIDER: Set _homeBookings, now has ${_homeBookings.length} items',
-          );
         } else {
           _historyBookings = fetched;
-          debugPrint(
-            '🔵 PROVIDER: Set _historyBookings, now has ${_historyBookings.length} items',
-          );
         }
-        _error = null;
+        _errorByType[type] = null;
       } else {
-        if (type == BookingType.home) {
-          _homeBookings = [];
-        }
-        _error = result['error'];
-        debugPrint('🔵 PROVIDER: ERROR = $_error');
+        // A failed refresh keeps the last successful result on screen and
+        // exposes the error only for the type that failed.
+        _errorByType[type] =
+            result['error']?.toString() ??
+            'Unable to load your bookings. Please try again.';
+      }
+    } catch (_) {
+      if (sessionGeneration == _sessionGeneration &&
+          _latestFetchGenerationByType[type] == generation) {
+        _errorByType[type] = 'Unable to load your bookings. Please try again.';
       }
     } finally {
-      _finishRequest(generation);
-      notifyListeners();
+      if (sessionGeneration == _sessionGeneration &&
+          _latestFetchGenerationByType[type] == generation) {
+        _loadingByType[type] = false;
+        notifyListeners();
+      }
     }
   }
 }

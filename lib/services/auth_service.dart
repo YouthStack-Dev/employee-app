@@ -14,26 +14,12 @@ String _authError(DioException e, String fallback) {
   return ApiError.resolve(e, feature: 'auth', fallback: fallback);
 }
 
+String _sessionError(DioException e, String fallback) {
+  return ApiError.resolve(e, feature: 'session', fallback: fallback);
+}
+
 class AuthService {
-  static const List<String> sessionKeys = <String>[
-    'tenant_id',
-    'tenant_name',
-    'employee_id',
-    'name',
-    'email',
-    'phone',
-    'address',
-    'gender',
-    'latitude',
-    'longitude',
-    'raw_employee_data',
-    'active_modules',
-    'tenant_config',
-    'booking_policy',
-    'available_tenants',
-    'push_registration_id',
-    'password_change_required',
-  ];
+  static const List<String> sessionKeys = SessionStore.sessionPreferenceKeys;
 
   final ApiService _apiService;
 
@@ -84,6 +70,11 @@ class AuthService {
   ) async {
     final tenantId = _canonicalTenantId(user, fallbackTenantId);
     await _writeOrRemove(prefs, 'tenant_id', tenantId);
+    if (tenantId.trim().isNotEmpty) {
+      // Kept outside the session keys so an expiry/logout does not force the
+      // employee to type their organization ID again.
+      await prefs.setString('last_tenant_id', tenantId.trim());
+    }
 
     Map<String, dynamic>? employee;
     Map<String, dynamic>? tenant;
@@ -357,7 +348,7 @@ class AuthService {
     } on DioException catch (e) {
       return {
         'success': false,
-        'error': _authError(
+        'error': _sessionError(
           e,
           'Failed to switch organization. Please try again.',
         ),
@@ -489,7 +480,7 @@ class AuthService {
     } on DioException catch (e) {
       return {
         'success': false,
-        'error': _parseError(e, 'Failed to set password'),
+        'error': _sessionError(e, 'Failed to set password'),
       };
     } catch (_) {
       return {
@@ -507,17 +498,32 @@ class AuthService {
   /// Clears only authentication/session data. User preferences and in-flight
   /// payment credentials are intentionally preserved.
   Future<void> logout() async {
-    // Best-effort server-side session and refresh-token revocation.
+    // Best-effort server-side session and refresh-token revocation. Capture
+    // the current credentials so background cleanup cannot accidentally revoke
+    // a newer login that starts immediately after the user signs out.
+    final accessToken = await SessionStore.readAccessToken();
+    final prefs = await SharedPreferences.getInstance();
+    final tenantId = prefs.getString('tenant_id');
     try {
       await _apiService.dio
-          .post(ApiConstants.logout)
+          .post(
+            ApiConstants.logout,
+            options: Options(
+              headers: {
+                if (accessToken != null && accessToken.isNotEmpty)
+                  'Authorization': 'Bearer $accessToken',
+                if (tenantId != null && tenantId.isNotEmpty)
+                  'X-Tenant-Id': tenantId,
+              },
+              extra: {'useStoredSession': false},
+            ),
+          )
           .timeout(const Duration(seconds: 5));
     } catch (_) {
       // Local logout must still succeed when the network is unavailable.
     }
     await SessionStore.clearTokens();
     await SessionStore.clearPendingPasswordReset();
-    final prefs = await SharedPreferences.getInstance();
     for (final key in sessionKeys) {
       await prefs.remove(key);
     }

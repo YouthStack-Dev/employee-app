@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../constants/error_messages.dart';
 import '../models/user_model.dart';
 import '../services/alert_service.dart';
 import '../services/api_service.dart';
@@ -25,6 +27,10 @@ class AuthProvider with ChangeNotifier {
   String? _passwordSetToken;
   String? _pendingPasswordResetTenantId;
   String? _pendingPasswordResetEmail;
+  String? _sessionMessage;
+  String? _tenantListError;
+  String? _pendingOtpMethod;
+  String? _pendingOtpUsername;
 
   // OTP multi-tenant flow
   List<Map<String, dynamic>>? _availableTenants;
@@ -41,6 +47,8 @@ class AuthProvider with ChangeNotifier {
       (_pendingPasswordResetEmail ?? '').isNotEmpty;
   String? get pendingPasswordResetTenantId => _pendingPasswordResetTenantId;
   String? get pendingPasswordResetEmail => _pendingPasswordResetEmail;
+  String? get sessionMessage => _sessionMessage;
+  String? get tenantListError => _tenantListError;
   List<Map<String, dynamic>>? get availableTenants => _availableTenants;
   bool get needsTenantSelection => _needsTenantSelection;
 
@@ -68,13 +76,16 @@ class AuthProvider with ChangeNotifier {
   }
 
   /// Clears all in-memory auth state without touching persisted preferences.
-  void clearLocalSession() {
+  void clearLocalSession({String? sessionMessage}) {
     _user = null;
     _error = null;
+    _sessionMessage = sessionMessage;
     _isLoading = false;
     _passwordSetToken = null;
     _pendingPasswordResetTenantId = null;
     _pendingPasswordResetEmail = null;
+    _pendingOtpMethod = null;
+    _pendingOtpUsername = null;
     _availableTenants = null;
     _preAuthToken = null;
     _needsTenantSelection = false;
@@ -88,10 +99,16 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true && result['user'] is User) {
         _user = result['user'] as User;
         _error = null;
+        _sessionMessage = null;
         _availableTenants = null;
         _preAuthToken = null;
         _needsTenantSelection = false;
-        await _registerPushToken();
+        await _rememberSuccessfulLogin(
+          method: 'password',
+          username: username,
+          tenantId: tenantId,
+        );
+        unawaited(_registerPushToken());
         return true;
       }
       _error =
@@ -176,7 +193,17 @@ class AuthProvider with ChangeNotifier {
         _passwordSetToken = null;
         _pendingPasswordResetTenantId = null;
         _pendingPasswordResetEmail = null;
-        await _registerPushToken();
+        _sessionMessage = null;
+        // A reset resumed after a cold start may not have populated _user yet.
+        // Rebuild it from the profile saved during OTP verification before
+        // navigating to the dashboard.
+        if (_user == null) await _restoreSavedUser();
+        await _rememberSuccessfulLogin(
+          method: 'password',
+          username: _user?.email,
+          tenantId: _user?.tenantId,
+        );
+        unawaited(_registerPushToken());
         return true;
       }
       _error = result['error']?.toString() ?? 'Failed to set password';
@@ -191,14 +218,24 @@ class AuthProvider with ChangeNotifier {
 
   /// Tenants the employee can switch to. The current tenant is always excluded.
   Future<List<Map<String, dynamic>>> getSwitchableTenants() async {
+    if (_user == null) return [];
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('available_tenants');
-    if (raw == null || raw.isEmpty) return [];
+    if (raw == null || raw.isEmpty) {
+      _tenantListError = null;
+      return [];
+    }
     final currentTenantId =
         _user?.tenantId ?? prefs.getString('tenant_id') ?? '';
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return [];
+      if (decoded is! List) {
+        _tenantListError =
+            'We couldn\'t load your organizations. Please try again.';
+        notifyListeners();
+        return [];
+      }
+      _tenantListError = null;
       return decoded
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
@@ -209,6 +246,9 @@ class AuthProvider with ChangeNotifier {
           })
           .toList();
     } catch (_) {
+      _tenantListError =
+          'We couldn\'t load your organizations. Please try again.';
+      notifyListeners();
       return [];
     }
   }
@@ -216,23 +256,29 @@ class AuthProvider with ChangeNotifier {
   /// POST /auth/employee/switch-tenant — swaps session to another tenant
   /// without re-authentication. Service persists new tokens + tenant config.
   Future<bool> switchTenant(String tenantId) async {
+    if (_user == null) {
+      _error = AppErrorMessages.sessionExpired;
+      notifyListeners();
+      return false;
+    }
     if (!_beginOperation()) return false;
     try {
       try {
         await NotificationService().unregisterToken().timeout(
-          const Duration(seconds: 5),
+          const Duration(milliseconds: 900),
         );
       } catch (_) {
-        // Best effort: continue switching even if old-token cleanup fails.
+        // Best effort: never hold up an organization switch for push cleanup.
       }
       final result = await _authService.switchTenant(tenantId);
       if (result['success'] == true && result['user'] is User) {
         _user = result['user'] as User;
         _error = null;
+        _sessionMessage = null;
         _availableTenants = null;
         _preAuthToken = null;
         _needsTenantSelection = false;
-        await _registerPushToken();
+        unawaited(_registerPushToken());
         return true;
       }
       _error =
@@ -248,18 +294,27 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<void> logout() async {
-    // Optimistically clear local state first so the UI is immediately signed
-    // out even if network cleanup is slow or unavailable.
+    // Optimistically clear local state and notify providers immediately. Server
+    // revocation and push-token cleanup continue in the background so the UI
+    // never sits on the dashboard after the employee confirms sign-out.
     clearLocalSession();
+    await SessionEvents.notifySessionCleared();
+    unawaited(_finishLogoutCleanup());
+  }
+
+  Future<void> _finishLogoutCleanup() async {
     try {
       await NotificationService().unregisterToken().timeout(
-        const Duration(seconds: 5),
+        const Duration(seconds: 3),
       );
     } catch (_) {
       // Push cleanup is best effort and must never block logout.
     }
-    await _authService.logout();
-    await SessionEvents.notifySessionCleared();
+    try {
+      await _authService.logout();
+    } catch (_) {
+      // Local logout already succeeded when the network was unavailable.
+    }
   }
 
   Future<bool> checkLoginStatus() async {
@@ -272,6 +327,8 @@ class AuthProvider with ChangeNotifier {
           _passwordSetToken = pendingReset['password_set_token'];
           _pendingPasswordResetTenantId = pendingReset['tenant_id'];
           _pendingPasswordResetEmail = pendingReset['email'];
+          await _restoreSavedUser(prefs: prefs);
+          notifyListeners();
           return false;
         }
         await _authService.logout();
@@ -346,12 +403,72 @@ class AuthProvider with ChangeNotifier {
         longitude: longitude,
         rawEmployeeData: rawEmployeeData,
       );
+      _sessionMessage = null;
       notifyListeners();
+      unawaited(_registerPushToken());
       return true;
     } catch (_) {
       // A malformed or partially-written session is not a valid login.
       clearLocalSession();
       return false;
+    }
+  }
+
+  User? _userFromPreferences(SharedPreferences prefs, int employeeId) {
+    final tenantId = prefs.getString('tenant_id');
+    if (tenantId == null || tenantId.isEmpty) return null;
+    Map<String, dynamic>? rawEmployeeData;
+    final raw = prefs.getString('raw_employee_data');
+    if (raw != null) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          rawEmployeeData = Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
+    }
+    final savedLat = double.tryParse(prefs.getString('latitude') ?? '');
+    final savedLng = double.tryParse(prefs.getString('longitude') ?? '');
+    return User(
+      employeeId: employeeId,
+      tenantId: tenantId,
+      gender: prefs.getString('gender'),
+      name: prefs.getString('name'),
+      email: prefs.getString('email'),
+      phone: prefs.getString('phone'),
+      address: prefs.getString('address'),
+      tenantName: prefs.getString('tenant_name'),
+      latitude: savedLat ?? _toDouble(rawEmployeeData?['latitude']),
+      longitude: savedLng ?? _toDouble(rawEmployeeData?['longitude']),
+      rawEmployeeData: rawEmployeeData,
+    );
+  }
+
+  Future<void> _restoreSavedUser({SharedPreferences? prefs}) async {
+    final preferences = prefs ?? await SharedPreferences.getInstance();
+    final employeeId = int.tryParse(preferences.getString('employee_id') ?? '');
+    if (employeeId == null || employeeId <= 0) return;
+    _user ??= _userFromPreferences(preferences, employeeId);
+  }
+
+  Future<void> _rememberSuccessfulLogin({
+    required String method,
+    String? username,
+    String? tenantId,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('last_login_method', method);
+      final canonicalTenantId = _user?.tenantId ?? tenantId?.trim();
+      if (canonicalTenantId != null && canonicalTenantId.isNotEmpty) {
+        await prefs.setString('last_tenant_id', canonicalTenantId);
+      }
+      final trimmedUsername = username?.trim();
+      if (trimmedUsername != null && trimmedUsername.isNotEmpty) {
+        await prefs.setString('last_username', trimmedUsername);
+      }
+    } catch (_) {
+      // Remembering a convenience preference must never fail a successful login.
     }
   }
 
@@ -387,6 +504,8 @@ class AuthProvider with ChangeNotifier {
 
   Future<bool> verifyOtp(String phoneNumber, String otp) async {
     if (!_beginOperation()) return false;
+    _pendingOtpMethod = phoneNumber.contains('@') ? 'email_otp' : 'phone_otp';
+    _pendingOtpUsername = phoneNumber.trim();
     _needsTenantSelection = false;
     _availableTenants = null;
     _preAuthToken = null;
@@ -445,10 +564,17 @@ class AuthProvider with ChangeNotifier {
       if (loginResult['success'] == true && loginResult['user'] is User) {
         _user = loginResult['user'] as User;
         _error = null;
+        _sessionMessage = null;
         _needsTenantSelection = false;
         _availableTenants = null;
         _preAuthToken = null;
-        await _registerPushToken();
+        await _rememberSuccessfulLogin(
+          method: _pendingOtpMethod ?? 'email_otp',
+          username: _pendingOtpUsername ?? phoneNumber,
+        );
+        _pendingOtpMethod = null;
+        _pendingOtpUsername = null;
+        unawaited(_registerPushToken());
         return true;
       }
 
@@ -470,7 +596,7 @@ class AuthProvider with ChangeNotifier {
   Future<bool> selectOtpTenant(String tenantId) async {
     final preAuthToken = _preAuthToken;
     if (preAuthToken == null || preAuthToken.isEmpty) {
-      _error = 'Session expired. Please restart login.';
+      _error = 'Your sign-in request expired. Please log in again.';
       notifyListeners();
       return false;
     }
@@ -484,10 +610,18 @@ class AuthProvider with ChangeNotifier {
       if (loginResult['success'] == true && loginResult['user'] is User) {
         _user = loginResult['user'] as User;
         _error = null;
+        _sessionMessage = null;
         _needsTenantSelection = false;
         _availableTenants = null;
         _preAuthToken = null;
-        await _registerPushToken();
+        await _rememberSuccessfulLogin(
+          method: _pendingOtpMethod ?? 'email_otp',
+          username: _pendingOtpUsername,
+          tenantId: tenantId,
+        );
+        _pendingOtpMethod = null;
+        _pendingOtpUsername = null;
+        unawaited(_registerPushToken());
         return true;
       }
 

@@ -41,10 +41,13 @@ class _QueueAdapter implements HttpClientAdapter {
     final bytes = requestStream == null
         ? <int>[]
         : await requestStream.fold<List<int>>(
-            <int>[], (previous, chunk) => previous..addAll(chunk));
+            <int>[],
+            (previous, chunk) => previous..addAll(chunk),
+          );
     capturedBodies.add(bytes.isEmpty ? null : utf8.decode(bytes));
-    final index =
-        callCount < _responses.length ? callCount : _responses.length - 1;
+    final index = callCount < _responses.length
+        ? callCount
+        : _responses.length - 1;
     final spec = _responses[index];
     callCount++;
     return ResponseBody.fromString(
@@ -81,9 +84,7 @@ void main() {
   });
 
   test('requests target the MealFleet host', () async {
-    final adapter = _QueueAdapter([
-      _ResponseSpec(<String, dynamic>{}),
-    ]);
+    final adapter = _QueueAdapter([_ResponseSpec(<String, dynamic>{})]);
 
     await _serviceWith(adapter).dio.get(ApiConstants.foodSession);
 
@@ -92,60 +93,66 @@ void main() {
   });
 
   test('attaches the Fleet access token as a Bearer header', () async {
-    final adapter = _QueueAdapter([
-      _ResponseSpec(<String, dynamic>{}),
-    ]);
+    final adapter = _QueueAdapter([_ResponseSpec(<String, dynamic>{})]);
 
     await _serviceWith(adapter).dio.get(ApiConstants.foodSession);
 
-    expect(adapter.capturedHeaders.single['Authorization'],
-        'Bearer test-token');
+    expect(
+      adapter.capturedHeaders.single['Authorization'],
+      'Bearer test-token',
+    );
   });
 
   test('never sends an X-Tenant-Id header', () async {
-    final adapter = _QueueAdapter([
-      _ResponseSpec(<String, dynamic>{}),
-    ]);
+    final adapter = _QueueAdapter([_ResponseSpec(<String, dynamic>{})]);
 
     await _serviceWith(adapter).dio.get(ApiConstants.foodSession);
 
-    final headerKeys =
-        adapter.capturedHeaders.single.keys.map((k) => k.toLowerCase());
+    final headerKeys = adapter.capturedHeaders.single.keys.map(
+      (k) => k.toLowerCase(),
+    );
     expect(headerKeys.contains('x-tenant-id'), isFalse);
     expect(headerKeys.contains('authorization'), isTrue);
   });
 
   test('omits the Authorization header when no token is stored', () async {
     SharedPreferences.setMockInitialValues({});
-    final adapter = _QueueAdapter([
-      _ResponseSpec(<String, dynamic>{}),
-    ]);
+    final adapter = _QueueAdapter([_ResponseSpec(<String, dynamic>{})]);
 
     await _serviceWith(adapter).dio.get(ApiConstants.foodSession);
 
-    expect(adapter.capturedHeaders.single.containsKey('Authorization'),
-        isFalse);
-  });
-
-  test('a 401 passes through without refreshing or clearing the session',
-      () async {
-    final adapter = _QueueAdapter([
-      _ResponseSpec(<String, dynamic>{'detail': 'unauthorized'},
-          statusCode: 401),
-    ]);
-
-    final error = await _captureDioError(
-      _serviceWith(adapter).dio.get(ApiConstants.foodSession),
+    expect(
+      adapter.capturedHeaders.single.containsKey('Authorization'),
+      isFalse,
     );
-
-    expect(error.response?.statusCode, 401);
-    expect(FoodApiError.resolve(error), contains('log in again'));
-
-    // No refresh / logout side effects: the Fleet session stays intact.
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('access_token'), 'test-token');
-    expect(prefs.getString('refresh_token'), isNull);
   });
+
+  test(
+    'a Food-specific 401 does not clear the Fleet session or claim expiry',
+    () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<String, dynamic>{
+          'detail': 'unauthorized',
+        }, statusCode: 401),
+      ]);
+
+      final error = await _captureDioError(
+        _serviceWith(adapter).dio.get(ApiConstants.foodSession),
+      );
+
+      expect(error.response?.statusCode, 401);
+      expect(FoodApiError.resolve(error), contains('Food ordering'));
+      expect(
+        FoodApiError.resolve(error),
+        isNot(contains('session has expired')),
+      );
+
+      // No refresh / logout side effects: the Fleet session stays intact.
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('access_token'), 'test-token');
+      expect(prefs.getString('refresh_token'), isNull);
+    },
+  );
 
   test('parses FastAPI 422 validation errors (detail array)', () async {
     final adapter = _QueueAdapter([
@@ -212,8 +219,10 @@ void main() {
     );
 
     expect(error.response?.statusCode, 401);
-    expect(FoodApiError.resolve(error),
-        "Your account isn't authorized for the Food service.");
+    expect(
+      FoodApiError.resolve(error),
+      "Your account isn't authorized for the Food service.",
+    );
   });
 
   test('surfaces another structured authentication error', () async {
@@ -231,8 +240,10 @@ void main() {
     );
 
     expect(error.response?.statusCode, 403);
-    expect(FoodApiError.resolve(error),
-        'Tenant is not provisioned for MealFleet');
+    expect(
+      FoodApiError.resolve(error),
+      'Tenant is not provisioned for MealFleet',
+    );
   });
 
   test('uses the structured code when no message is provided', () async {
@@ -246,38 +257,40 @@ void main() {
       _serviceWith(adapter).dio.get(ApiConstants.foodSession),
     );
 
-    expect(FoodApiError.resolve(error),
-        "Your account isn't authorized for the Food service.");
-  });
-
-  test('falls back to the status copy when a structured body is malformed',
-      () async {
-    final adapter = _QueueAdapter([
-      _ResponseSpec(<String, dynamic>{
-        'detail': <String, dynamic>{
-          'code': 123,
-          'message': <String>['not', 'a', 'string'],
-        },
-      }, statusCode: 401),
-    ]);
-
-    final error = await _captureDioError(
-      _serviceWith(adapter).dio.get(ApiConstants.foodSession),
+    expect(
+      FoodApiError.resolve(error),
+      "Your account isn't authorized for the Food service.",
     );
-
-    expect(FoodApiError.resolve(error), contains('log in again'));
   });
+
+  test(
+    'falls back to the status copy when a structured body is malformed',
+    () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<String, dynamic>{
+          'detail': <String, dynamic>{
+            'code': 123,
+            'message': <String>['not', 'a', 'string'],
+          },
+        }, statusCode: 401),
+      ]);
+
+      final error = await _captureDioError(
+        _serviceWith(adapter).dio.get(ApiConstants.foodSession),
+      );
+
+      expect(FoodApiError.resolve(error), contains('Food ordering'));
+    },
+  );
 
   test('falls back to the status copy for an empty response body', () async {
-    final adapter = _QueueAdapter([
-      _ResponseSpec(null, statusCode: 401),
-    ]);
+    final adapter = _QueueAdapter([_ResponseSpec(null, statusCode: 401)]);
 
     final error = await _captureDioError(
       _serviceWith(adapter).dio.get(ApiConstants.foodSession),
     );
 
-    expect(FoodApiError.resolve(error), contains('log in again'));
+    expect(FoodApiError.resolve(error), contains('Food ordering'));
   });
 
   test('falls back to shared status-code copy for 500', () async {
@@ -289,8 +302,7 @@ void main() {
       _serviceWith(adapter).dio.get(ApiConstants.foodSession),
     );
 
-    expect(FoodApiError.resolve(error),
-        AppErrorMessages.fromStatusCode(500));
+    expect(FoodApiError.resolve(error), AppErrorMessages.fromStatusCode(500));
   });
 
   group('createBooking (POST /api/v1/bookings)', () {
@@ -328,14 +340,11 @@ void main() {
     };
 
     FoodBookingRequest sampleRequest() => const FoodBookingRequest(
-          publicationId: 'pub_1',
-          items: [
-            FoodBookingItemRequest(publicationItemId: 'pit_1', quantity: 2),
-          ],
-        );
+      publicationId: 'pub_1',
+      items: [FoodBookingItemRequest(publicationItemId: 'pit_1', quantity: 2)],
+    );
 
-    test('POSTs to /api/v1/bookings with the exact contract body',
-        () async {
+    test('POSTs to /api/v1/bookings with the exact contract body', () async {
       final adapter = _QueueAdapter([
         _ResponseSpec(bookingOutBody, statusCode: 201),
       ]);
@@ -344,16 +353,20 @@ void main() {
 
       expect(adapter.callCount, 1);
       expect(adapter.capturedMethods.single, 'POST');
-      expect(adapter.capturedUris.single,
-          '${ApiConstants.foodBaseUrl}/api/v1/bookings');
+      expect(
+        adapter.capturedUris.single,
+        '${ApiConstants.foodBaseUrl}/api/v1/bookings',
+      );
       expect(jsonDecode(adapter.capturedBodies.single!), <String, dynamic>{
         'publication_id': 'pub_1',
         'items': <dynamic>[
           <String, dynamic>{'publication_item_id': 'pit_1', 'quantity': 2},
         ],
       });
-      expect(adapter.capturedHeaders.single['Authorization'],
-          'Bearer test-token');
+      expect(
+        adapter.capturedHeaders.single['Authorization'],
+        'Bearer test-token',
+      );
     });
 
     test('parses the HTTP 201 body into a FoodBooking', () async {
@@ -361,7 +374,9 @@ void main() {
         _ResponseSpec(bookingOutBody, statusCode: 201),
       ]);
 
-      final booking = await _serviceWith(adapter).createBooking(sampleRequest());
+      final booking = await _serviceWith(
+        adapter,
+      ).createBooking(sampleRequest());
 
       expect(booking.id, 'bk_1');
       expect(booking.publicationId, 'pub_1');
@@ -372,10 +387,11 @@ void main() {
       expect(booking.items.single.quantity, 2);
     });
 
-    test('a 401 surfaces as DioException with session-expired copy', () async {
+    test('a 401 surfaces as DioException with Food-specific copy', () async {
       final adapter = _QueueAdapter([
-        _ResponseSpec(<String, dynamic>{'detail': 'unauthorized'},
-            statusCode: 401),
+        _ResponseSpec(<String, dynamic>{
+          'detail': 'unauthorized',
+        }, statusCode: 401),
       ]);
 
       final error = await _captureDioError(
@@ -383,11 +399,10 @@ void main() {
       );
 
       expect(error.response?.statusCode, 401);
-      expect(FoodApiError.resolve(error), contains('log in again'));
+      expect(FoodApiError.resolve(error), contains('Food ordering'));
     });
 
-    test('a 422 validation error keeps the FastAPI detail message',
-        () async {
+    test('a 422 validation error keeps the FastAPI detail message', () async {
       final adapter = _QueueAdapter([
         _ResponseSpec(<String, dynamic>{
           'detail': [
@@ -407,7 +422,10 @@ void main() {
       expect(error.response?.statusCode, 422);
       final message = FoodApiError.resolve(error);
       expect(message, contains('quantity'));
-      expect(message, contains('ensure this value is less than or equal to 100'));
+      expect(
+        message,
+        contains('ensure this value is less than or equal to 100'),
+      );
     });
   });
 
@@ -438,22 +456,19 @@ void main() {
     };
 
     test('cancelBooking POSTs to /bookings/{id}/cancel with no body', () async {
-      final adapter = _QueueAdapter([
-        _ResponseSpec(bookingBody),
-      ]);
+      final adapter = _QueueAdapter([_ResponseSpec(bookingBody)]);
       final booking = await _serviceWith(adapter).cancelBooking('bk_1');
       expect(adapter.capturedMethods.single, 'POST');
-      expect(adapter.capturedUris.single,
-          '${ApiConstants.foodBaseUrl}/api/v1/bookings/bk_1/cancel');
+      expect(
+        adapter.capturedUris.single,
+        '${ApiConstants.foodBaseUrl}/api/v1/bookings/bk_1/cancel',
+      );
       expect(adapter.capturedBodies.single, isNull);
       expect(booking.status, 'CANCELLED');
     });
 
-    test('requestCancellation POSTs reason and Idempotency-Key header',
-        () async {
-      final adapter = _QueueAdapter([
-        _ResponseSpec(requestBody),
-      ]);
+    test('requestCancellation POSTs reason and Idempotency-Key header', () async {
+      final adapter = _QueueAdapter([_ResponseSpec(requestBody)]);
       final request = await _serviceWith(adapter).requestCancellation(
         bookingId: 'bk_1',
         reason: 'Out of office',
@@ -464,22 +479,25 @@ void main() {
         adapter.capturedUris.single,
         '${ApiConstants.foodBaseUrl}/api/v1/bookings/bk_1/cancellation-requests',
       );
-      expect(jsonDecode(adapter.capturedBodies.single!),
-          <String, dynamic>{'reason': 'Out of office'});
+      expect(jsonDecode(adapter.capturedBodies.single!), <String, dynamic>{
+        'reason': 'Out of office',
+      });
       expect(adapter.capturedHeaders.single['Idempotency-Key'], 'cancel-key-1');
-      expect(adapter.capturedHeaders.single['Authorization'],
-          'Bearer test-token');
+      expect(
+        adapter.capturedHeaders.single['Authorization'],
+        'Bearer test-token',
+      );
       expect(request.status, 'PENDING');
       expect(request.id, 'cr_1');
     });
 
-    test('fetchCancellationRequests GETs the booking request history',
-        () async {
+    test('fetchCancellationRequests GETs the booking request history', () async {
       final adapter = _QueueAdapter([
         _ResponseSpec(<dynamic>[requestBody]),
       ]);
-      final rows = await _serviceWith(adapter)
-          .fetchCancellationRequests('bk_1');
+      final rows = await _serviceWith(
+        adapter,
+      ).fetchCancellationRequests('bk_1');
       expect(adapter.capturedMethods.single, 'GET');
       expect(
         adapter.capturedUris.single,
@@ -490,33 +508,36 @@ void main() {
     });
 
     test('fetchCollection GETs pickup details', () async {
-      final adapter = _QueueAdapter([
-        _ResponseSpec(collectionBody),
-      ]);
-      final collection =
-          await _serviceWith(adapter).fetchCollection('bk_1');
+      final adapter = _QueueAdapter([_ResponseSpec(collectionBody)]);
+      final collection = await _serviceWith(adapter).fetchCollection('bk_1');
       expect(adapter.capturedMethods.single, 'GET');
-      expect(adapter.capturedUris.single,
-          '${ApiConstants.foodBaseUrl}/api/v1/bookings/bk_1/collection');
+      expect(
+        adapter.capturedUris.single,
+        '${ApiConstants.foodBaseUrl}/api/v1/bookings/bk_1/collection',
+      );
       expect(collection.status, 'PENDING');
       expect(collection.gracePeriodMinutes, 15);
     });
 
-    test('maps known MealFleet cancellation error codes to friendly copy',
-        () async {
-      final adapter = _QueueAdapter([
-        _ResponseSpec(<String, dynamic>{
-          'detail': <String, dynamic>{
-            'code': 'FOOD_CANCELLATION_CUTOFF_PASSED',
-            'message': 'raw backend message',
-          },
-        }, statusCode: 409),
-      ]);
-      final error = await _captureDioError(
-        _serviceWith(adapter).cancelBooking('bk_1'),
-      );
-      expect(FoodApiError.resolve(error),
-          'The cancellation cutoff has passed.');
-    });
+    test(
+      'maps known MealFleet cancellation error codes to friendly copy',
+      () async {
+        final adapter = _QueueAdapter([
+          _ResponseSpec(<String, dynamic>{
+            'detail': <String, dynamic>{
+              'code': 'FOOD_CANCELLATION_CUTOFF_PASSED',
+              'message': 'raw backend message',
+            },
+          }, statusCode: 409),
+        ]);
+        final error = await _captureDioError(
+          _serviceWith(adapter).cancelBooking('bk_1'),
+        );
+        expect(
+          FoodApiError.resolve(error),
+          'The cancellation cutoff has passed.',
+        );
+      },
+    );
   });
 }

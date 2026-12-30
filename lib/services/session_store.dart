@@ -22,6 +22,29 @@ class SessionStore {
   static const String pendingResetPasswordTokenKey =
       'pending_password_set_token';
 
+  /// Authentication/profile keys that must not survive logout or a confirmed
+  /// session expiry. Device preferences and resumable payment credentials are
+  /// intentionally not included.
+  static const List<String> sessionPreferenceKeys = <String>[
+    'tenant_id',
+    'tenant_name',
+    'employee_id',
+    'name',
+    'email',
+    'phone',
+    'address',
+    'gender',
+    'latitude',
+    'longitude',
+    'raw_employee_data',
+    'active_modules',
+    'tenant_config',
+    'booking_policy',
+    'available_tenants',
+    'push_registration_id',
+    'password_change_required',
+  ];
+
   static Future<String?> _read(String key) async {
     try {
       final secureValue = await _storage.read(key: key);
@@ -117,6 +140,17 @@ class SessionStore {
     await readAccessToken();
     await readRefreshToken();
     await readTokenExpiresAt();
+  }
+
+  static Future<void> clearSessionPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in sessionPreferenceKeys) {
+        await prefs.remove(key);
+      }
+    } catch (_) {
+      // In-memory state is still cleared by the session coordinator.
+    }
   }
 
   static Future<void> writePendingPasswordReset({

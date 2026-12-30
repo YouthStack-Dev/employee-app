@@ -91,6 +91,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Future<void> _requestOtp() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.isLoading) return;
     final tenant = _tenantController.text.trim();
     final email = _emailController.text.trim();
     if (tenant.isEmpty) return _toast('Enter your Tenant ID');
@@ -110,6 +111,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Future<void> _verifyOtp() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.isLoading) return;
     final otp = _otpController.text.trim();
     if (otp.length != 6) return _toast('Enter the 6-digit OTP');
     final ok = await auth.verifyForgotPassword(
@@ -127,6 +129,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Future<void> _setPassword() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.isLoading) return;
     if (!_newPwValid) {
       return _toast('Password must meet all the requirements below');
     }
@@ -138,11 +141,18 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     if (!mounted) return;
     if (ok) {
       _toast('Password updated. Welcome back!', error: false);
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        '/schedules',
-        (route) => false,
-      );
+      if (auth.user == null) {
+        auth.clearLocalSession(
+          sessionMessage: 'Password updated. Please log in again to continue.',
+        );
+        Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+      } else {
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/schedules',
+          (route) => false,
+        );
+      }
     } else {
       _toast(auth.error ?? 'Could not set password');
     }
@@ -192,7 +202,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           IconButton(
             icon: const Icon(Icons.arrow_back_rounded, color: FxColors.primary),
             onPressed: () {
-              if (_step == 0) {
+              if (_step == 0 || (_step == 2 && widget.initialStep == 2)) {
                 Navigator.pop(context);
               } else {
                 setState(() => _step -= 1);

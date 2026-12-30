@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../constants/error_messages.dart';
 import '../providers/auth_provider.dart';
 import '../models/shift_model.dart';
 import '../services/booking_service.dart';
+import '../services/dashboard_events.dart';
 import '../services/weekoff_service.dart';
 import '../constants/app_theme.dart';
 import 'date_picker_screen.dart';
@@ -36,6 +38,7 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
 
   bool _isLoading = true;
   bool _isCreating = false;
+  bool _isRefreshingConfig = false;
   String? _error;
   List<String> _weekoffDays = [];
   String? _tenantId;
@@ -81,15 +84,39 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
       _weekoffDays = List<String>.from(
         result['success'] ? (result['weekoffDays'] ?? []) : [],
       );
-      _error = result['success'] ? null : result['error'];
-      _tenantId = prefs.getString('tenant_id');
-      _employeeId = int.tryParse(prefs.getString('employee_id') ?? '');
-      _loginPickup = pickupName;
-      _loginDropoff = officeName;
-      _logoutPickup = officeName;
-      _logoutDropoff = pickupName;
+      _error = result['success']
+          ? null
+          : (result['error']?.toString() ??
+                'Could not load weekoff settings. Please try again.');
+      _tenantId = prefs.getString('tenant_id') ?? user?.tenantId;
+      _employeeId =
+          int.tryParse(prefs.getString('employee_id') ?? '') ??
+          user?.employeeId;
+      _loginPickup ??= pickupName;
+      _loginDropoff ??= officeName;
+      _logoutPickup ??= officeName;
+      _logoutDropoff ??= pickupName;
       _isLoading = false;
     });
+  }
+
+  Future<void> _retryConfig() async {
+    if (_isRefreshingConfig) return;
+    setState(() {
+      _isRefreshingConfig = true;
+      _error = null;
+    });
+    try {
+      await _loadConfig();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'Could not load weekoff settings. Please try again.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isRefreshingConfig = false);
+    }
   }
 
   bool get _isValid {
@@ -287,7 +314,10 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
     if (!_isValid) return;
     if (_tenantId == null || _employeeId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Session invalid, please login again.'), backgroundColor: FxColors.error),
+        const SnackBar(
+          content: Text(AppErrorMessages.sessionExpired),
+          backgroundColor: FxColors.error,
+        ),
       );
       return;
     }
@@ -321,36 +351,50 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
 
     setState(() => _isCreating = true);
 
-    final result = await _bookingService.createRoundTripBooking(
-      tenantId: _tenantId!,
-      employeeId: _employeeId!,
-      bookingDates: workingDates.map(_fmtDate).toList(),
-      loginShift: _loginEnabled ? _loginShift : null,
-      logoutShift: _logoutEnabled ? _logoutShift : null,
-      logoutNextDay: _logoutNextDay,
-      loginPickup: _loginPickup,
-      loginDropoff: _loginDropoff,
-      logoutPickup: _logoutPickup,
-      logoutDropoff: _logoutDropoff,
-    );
+    Map<String, dynamic> result;
+    try {
+      result = await _bookingService.createRoundTripBooking(
+        tenantId: _tenantId!,
+        employeeId: _employeeId!,
+        bookingDates: workingDates.map(_fmtDate).toList(),
+        loginShift: _loginEnabled ? _loginShift : null,
+        logoutShift: _logoutEnabled ? _logoutShift : null,
+        logoutNextDay: _logoutNextDay,
+        loginPickup: _loginPickup,
+        loginDropoff: _loginDropoff,
+        logoutPickup: _logoutPickup,
+        logoutDropoff: _logoutDropoff,
+      );
+    } catch (_) {
+      result = {
+        'success': false,
+        'error': 'Could not create the schedule. Please try again.',
+      };
+    }
 
     if (!mounted) return;
     setState(() => _isCreating = false);
 
     if (result['success'] == true) {
-      final message = result['message']?.toString().trim();
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        '/schedules',
-        (route) => false,
-        arguments: (message == null || message.isEmpty)
-            ? 'Schedule created successfully'
-            : message,
-      );
+      final rawMessage = result['message']?.toString().trim();
+      final message = (rawMessage == null || rawMessage.isEmpty)
+          ? 'Schedule created successfully'
+          : rawMessage;
+      if (Navigator.of(context).canPop()) {
+        returnToDashboard(context, bookingSuccessMessage: message);
+      } else {
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/schedules',
+          (route) => false,
+          arguments: message,
+        );
+      }
     } else {
-      setState(() => _error = result['error']);
+      final error =
+          result['error']?.toString() ?? 'Failed to create schedule';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_error ?? 'Failed to create schedule'), backgroundColor: FxColors.error),
+        SnackBar(content: Text(error), backgroundColor: FxColors.error),
       );
     }
   }
@@ -412,6 +456,10 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (_error != null) ...[
+                      _configErrorBanner(_error!),
+                      const SizedBox(height: 16),
+                    ],
                     // ---- Travel date(s) ----
                     Text(
                       'Travel date(s)',
@@ -581,6 +629,42 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _configErrorBanner(String message) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      decoration: BoxDecoration(
+        color: FxColors.error.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: FxColors.error.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, color: FxColors.error, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: FxText.bodySm(color: FxColors.error),
+            ),
+          ),
+          TextButton(
+            onPressed: _isRefreshingConfig ? null : _retryConfig,
+            child: _isRefreshingConfig
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: FxColors.error,
+                    ),
+                  )
+                : const Text('Retry'),
+          ),
+        ],
       ),
     );
   }

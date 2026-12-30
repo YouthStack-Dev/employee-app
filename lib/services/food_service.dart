@@ -80,13 +80,10 @@ class FoodService {
       );
       return {'success': true, 'data': menus};
     } on DioException catch (e) {
-      return {
-        'success': false,
-        'error': FoodApiError.resolve(
-          e,
-          fallback: 'Unable to load menus. Please try again.',
-        ),
-      };
+      return _dioFailure(
+        e,
+        fallback: 'Unable to load menus. Please try again.',
+      );
     } catch (_) {
       return {
         'success': false,
@@ -142,13 +139,10 @@ class FoodService {
       );
       return {'success': true, 'data': bookings};
     } on DioException catch (e) {
-      return {
-        'success': false,
-        'error': FoodApiError.resolve(
-          e,
-          fallback: 'Unable to load your food bookings. Please try again.',
-        ),
-      };
+      return _dioFailure(
+        e,
+        fallback: 'Unable to load your food bookings. Please try again.',
+      );
     } catch (_) {
       return {
         'success': false,
@@ -204,9 +198,18 @@ class FoodService {
     }
   }
 
-  /// Returns a specific Food access explanation when the access-status API can
-  /// provide one, otherwise the original error remains unchanged.
-  Future<String> resolveAccessAwareError(String fallback) async {
+  /// Returns a specific Food access explanation only for an otherwise
+  /// unexplained access failure. Network errors, expired sessions and known
+  /// Food error codes already have the right copy and must not trigger another
+  /// potentially slow request.
+  Future<String> resolveAccessAwareError(
+    String fallback, {
+    int? statusCode,
+    String? errorCode,
+  }) async {
+    final hasSpecificFoodError =
+        errorCode != null && foodErrorMessages.containsKey(errorCode);
+    if (statusCode != 403 || hasSpecificFoodError) return fallback;
     final result = await fetchAccessStatus();
     if (result['success'] != true || result['data'] is! FoodAccessStatus) {
       return fallback;
@@ -216,6 +219,15 @@ class FoodService {
       return status.message!.trim();
     }
     return fallback;
+  }
+
+  Map<String, dynamic> _dioFailure(DioException e, {required String fallback}) {
+    return {
+      'success': false,
+      'error': FoodApiError.resolve(e, fallback: fallback),
+      if (e.response?.statusCode != null) 'statusCode': e.response!.statusCode,
+      if (FoodApiError.code(e) != null) 'errorCode': FoodApiError.code(e),
+    };
   }
 
   /// GET /api/v1/bookings/{id}/timeline — booking and payment event history.

@@ -37,112 +37,78 @@ class NotificationService {
     _navigatorKey = navigatorKey;
     if (_isInitialized) return;
 
-    // Request permissions
-    NotificationSettings settings = await _firebaseMessaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-      provisional: false,
+    // Set up notification handling without showing an operating-system prompt.
+    // Permission is requested only after an employee has authenticated.
+    const AndroidInitializationSettings initializationSettingsAndroid =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
+    const DarwinInitializationSettings initializationSettingsIOS =
+        DarwinInitializationSettings(
+          requestSoundPermission: false,
+          requestBadgePermission: false,
+          requestAlertPermission: false,
+        );
+    const InitializationSettings initializationSettings =
+        InitializationSettings(
+          android: initializationSettingsAndroid,
+          iOS: initializationSettingsIOS,
+        );
+    await _localNotifications.initialize(
+      initializationSettings,
+      onDidReceiveNotificationResponse: (NotificationResponse response) {
+        _handleNavigation(response.payload, navigatorKey);
+      },
     );
 
-    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
-      debugPrint('User granted permission');
+    const AndroidNotificationChannel channel = AndroidNotificationChannel(
+      'default',
+      'Default',
+      description: 'Default notification channel',
+      importance: Importance.max,
+    );
+    await _localNotifications
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
+        ?.createNotificationChannel(channel);
 
-      // Setup Local Notifications
-      const AndroidInitializationSettings initializationSettingsAndroid =
-          AndroidInitializationSettings('@mipmap/ic_launcher');
-
-      final DarwinInitializationSettings initializationSettingsIOS =
-          DarwinInitializationSettings(
-            requestSoundPermission: false,
-            requestBadgePermission: false,
-            requestAlertPermission: false,
-          );
-
-      final InitializationSettings initializationSettings =
-          InitializationSettings(
-            android: initializationSettingsAndroid,
-            iOS: initializationSettingsIOS,
-          );
-
-      await _localNotifications.initialize(
-        initializationSettings,
-        onDidReceiveNotificationResponse: (NotificationResponse response) {
-          _handleNavigation(response.payload, navigatorKey);
-        },
-      );
-
-      // Create Android Channel
-      const AndroidNotificationChannel channel = AndroidNotificationChannel(
-        'default', // id matches react native
-        'Default', // title
-        description: 'Default notification channel',
-        importance: Importance.max,
-      );
-
-      await _localNotifications
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >()
-          ?.createNotificationChannel(channel);
-
-      // Foreground Handler
-      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        RemoteNotification? notification = message.notification;
-        AndroidNotification? android = message.notification?.android;
-
-        if (notification != null && android != null) {
-          _localNotifications.show(
-            notification.hashCode,
-            notification.title,
-            notification.body,
-            NotificationDetails(
-              android: AndroidNotificationDetails(
-                channel.id,
-                channel.name,
-                channelDescription: channel.description,
-                icon: '@mipmap/ic_launcher',
-              ),
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      final notification = message.notification;
+      final android = message.notification?.android;
+      if (notification != null && android != null) {
+        _localNotifications.show(
+          notification.hashCode,
+          notification.title,
+          notification.body,
+          NotificationDetails(
+            android: AndroidNotificationDetails(
+              channel.id,
+              channel.name,
+              channelDescription: channel.description,
+              icon: '@mipmap/ic_launcher',
             ),
-            payload: jsonEncode(
-              message.data,
-            ), // JSON so the tap handler can route
-          );
-        }
-      });
-
-      // Background Handler Registration
-      FirebaseMessaging.onBackgroundMessage(
-        _firebaseMessagingBackgroundHandler,
-      );
-
-      // Handle when app is opened from a terminated state. The home screen
-      // isn't in place yet (SplashScreen is still resolving auth), so defer
-      // the deep-link push until after splash has navigated.
-      FirebaseMessaging.instance.getInitialMessage().then((
-        RemoteMessage? message,
-      ) {
-        if (message != null) {
-          Future.delayed(const Duration(milliseconds: 2600), () {
-            _routeFromData(message.data);
-          });
-        }
-      });
-
-      // Handle open from background (app alive, home already in place).
-      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-        _routeFromData(message.data);
-      });
-
-      _isInitialized = true;
-
-      // Trigger registration if logged in
-      if (await SessionStore.readAccessToken() != null) {
-        registerToken();
+          ),
+          payload: jsonEncode(message.data),
+        );
       }
-    } else {
-      debugPrint('User declined or has not accepted permission');
-    }
+    });
+
+    FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+
+    FirebaseMessaging.instance.getInitialMessage().then((
+      RemoteMessage? message,
+    ) {
+      if (message != null) {
+        Future.delayed(const Duration(milliseconds: 2600), () {
+          _routeFromData(message.data);
+        });
+      }
+    });
+
+    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      _routeFromData(message.data);
+    });
+
+    _isInitialized = true;
   }
 
   /// Tap handler for the foreground local notification — the payload is the
@@ -185,6 +151,16 @@ class NotificationService {
 
   Future<void> registerToken() async {
     try {
+      final settings = await _firebaseMessaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
+      );
+      if (settings.authorizationStatus == AuthorizationStatus.denied) {
+        debugPrint('Notification permission was declined');
+        return;
+      }
       final token = await _firebaseMessaging.getToken();
       if (token == null) {
         debugPrint('Failed to get FCM token');

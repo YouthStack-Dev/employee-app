@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
 import '../constants/error_messages.dart';
 import '../main.dart';
-import 'connectivity_service.dart';
 import 'session_events.dart';
 import 'session_store.dart';
 
@@ -21,7 +20,32 @@ class RefreshUnavailableException implements Exception {
   final Object? cause;
 }
 
-String? _responseErrorCode(dynamic data) {
+/// The server rejected the refresh token. The local session is no longer valid.
+class SessionExpiredException implements Exception {
+  const SessionExpiredException();
+
+  @override
+  String toString() => 'Session expired';
+}
+
+/// The session could not be checked because refresh was unavailable or a 401
+/// could not be attributed to token expiry. Existing tokens are preserved.
+class SessionUnverifiedException implements Exception {
+  const SessionUnverifiedException([this.cause]);
+  final Object? cause;
+
+  @override
+  String toString() => 'Session could not be verified';
+}
+
+/// A refreshed session could not complete the retried business request. This is
+/// a request failure, not proof that the new session is invalid.
+class RequestFailedAfterRefreshException implements Exception {
+  const RequestFailedAfterRefreshException(this.cause);
+  final Object? cause;
+}
+
+String? responseErrorCode(dynamic data) {
   if (data is! Map) return null;
   final detail = data['detail'];
   if (detail is Map) {
@@ -31,20 +55,25 @@ String? _responseErrorCode(dynamic data) {
   return data['error_code']?.toString() ?? data['code']?.toString();
 }
 
-bool _shouldRefreshAfter401(DioException e) {
-  final code = _responseErrorCode(e.response?.data)?.toUpperCase();
-  if (code != null) {
-    return code.contains('TOKEN_EXPIRED') ||
-        code.contains('INVALID_TOKEN') ||
-        code.contains('TOKEN_INVALID') ||
-        code.contains('SESSION_EXPIRED');
-  }
+bool isDefiniteSessionExpiry(DioException e) {
+  if (e.error is SessionExpiredException) return true;
   final data = e.response?.data;
-  final message = data is Map
-      ? (data['message']?.toString() ?? data['detail']?.toString() ?? '')
-      : data?.toString() ?? '';
-  return message.toLowerCase().contains('token') ||
-      message.toLowerCase().contains('expired');
+  if (AppErrorMessages.isSessionErrorCode(responseErrorCode(data))) return true;
+  String? message;
+  if (data is Map) {
+    final detail = data['detail'];
+    message = detail is Map
+        ? detail['message']?.toString()
+        : detail?.toString();
+    message ??= data['message']?.toString();
+  } else {
+    message = data?.toString();
+  }
+  return AppErrorMessages.isSessionExpiryMessage(message);
+}
+
+DioException _withCause(DioException error, Object cause) {
+  return error.copyWith(error: cause);
 }
 
 /// Persists tenant/app config returned by auth responses (login, select-tenant,
@@ -122,6 +151,18 @@ class ApiError {
   }) {
     if (isNetworkError(e)) {
       return getUserMessage(e);
+    }
+    if (e.error is SessionExpiredException) {
+      return AppErrorMessages.sessionExpired;
+    }
+    if (e.error is SessionUnverifiedException) {
+      return AppErrorMessages.sessionUnverified;
+    }
+    if (e.error is RequestFailedAfterRefreshException) {
+      return AppErrorMessages.fromStatusCode(
+        e.response?.statusCode,
+        context: fallback,
+      );
     }
 
     final statusCode = e.response?.statusCode;
@@ -301,14 +342,32 @@ class ApiService {
     await _clearExpiredSession();
   }
 
-  static Future<void> _clearExpiredSession() async {
+  static Future<void>? _sessionClearFuture;
+
+  static Future<void> _clearExpiredSession() {
+    final existing = _sessionClearFuture;
+    if (existing != null) return existing;
+    final future = _performExpiredSessionClear();
+    _sessionClearFuture = future;
+    future.whenComplete(() {
+      if (identical(_sessionClearFuture, future)) _sessionClearFuture = null;
+    });
+    return future;
+  }
+
+  static Future<void> _performExpiredSessionClear() async {
     await SessionStore.clearTokens();
-    if (SessionEvents.onSessionCleared != null) {
+    await SessionStore.clearSessionPreferences();
+    await SessionStore.clearPendingPasswordReset();
+    if (SessionEvents.onSessionExpired != null) {
+      await SessionEvents.notifySessionExpired();
+    } else if (SessionEvents.onSessionCleared != null) {
       await SessionEvents.notifySessionCleared();
     } else {
       navigatorKey.currentState?.pushNamedAndRemoveUntil(
         '/login',
         (route) => false,
+        arguments: AppErrorMessages.sessionExpired,
       );
     }
   }
@@ -327,27 +386,10 @@ class ApiService {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          // Pre-flight connectivity check — fail fast with clear message.
-          // Internal/test requests may opt out explicitly.
-          if (options.extra['skipConnectivityCheck'] != true &&
-              !ApiService.skipConnectivityCheckForTesting) {
-            final connectivity = ConnectivityService();
-            if (!connectivity.isOnline) {
-              // Double-check with a fresh lookup before failing
-              final isReallyOnline = await connectivity.checkConnectivity();
-              if (!isReallyOnline) {
-                return handler.reject(
-                  DioException(
-                    requestOptions: options,
-                    type: DioExceptionType.connectionError,
-                    error: const SocketException('No internet connection'),
-                    message:
-                        'No internet connection. Please check your WiFi or mobile data.',
-                  ),
-                );
-              }
-            }
-          }
+          // Connectivity is reported by the non-blocking offline banner. Do
+          // not reject requests from a DNS-only pre-check: VPNs, captive
+          // portals and briefly slow resolvers can have working internet even
+          // when that check reports otherwise. Dio classifies real failures.
 
           // Pre-auth endpoints (login, OTP, tenant selection, forgot-password)
           // require no Authorization per the API docs. Never attach stale
@@ -361,12 +403,16 @@ class ApiService {
             ApiConstants.selectTenant,
             ApiConstants.forgotPassword,
             ApiConstants.forgotPasswordVerify,
+            // Manual logout already proceeds locally; a stale token must not
+            // turn it into a separate "session expired" navigation event.
+            ApiConstants.logout,
           ];
           final isPreAuthEndpoint = preAuthPaths.any(
             (p) => options.path.contains(p),
           );
 
-          if (!isPreAuthEndpoint) {
+          if (!isPreAuthEndpoint &&
+              options.extra['useStoredSession'] != false) {
             final token = await SessionStore.readAccessToken();
             if (token != null) {
               options.headers['Authorization'] = 'Bearer $token';
@@ -392,7 +438,6 @@ class ApiService {
             ApiConstants.selectTenant,
             ApiConstants.forgotPassword,
             ApiConstants.forgotPasswordVerify,
-            ApiConstants.setPassword,
           ];
 
           final requestPath = e.requestOptions.path;
@@ -403,34 +448,75 @@ class ApiService {
           }
 
           if (e.response?.statusCode == 401 &&
-              e.requestOptions.extra['_retry'] != true &&
-              _shouldRefreshAfter401(e)) {
+              e.requestOptions.extra['_retry'] != true) {
             e.requestOptions.extra['_retry'] = true;
+            final definiteExpiry = isDefiniteSessionExpiry(e);
             try {
+              // A 401 on an authenticated request is an authentication
+              // challenge, even when an intermediary has replaced its body.
+              // Try one shared refresh rather than guessing that it expired.
               final newAccessToken = await refreshAccessToken();
               if (newAccessToken == null) {
                 await _clearExpiredSession();
-                return handler.reject(e);
+                return handler.reject(
+                  _withCause(e, const SessionExpiredException()),
+                );
               }
 
               final options = e.requestOptions;
               options.headers['Authorization'] = 'Bearer $newAccessToken';
               try {
-                // A failed retry is a request failure, not a session failure.
-                // Never delete valid tokens because the retried call failed.
                 final retryResponse = await _dio.fetch(options);
                 return handler.resolve(retryResponse);
-              } catch (_) {
-                return handler.next(e);
+              } catch (retryError) {
+                // A failed retry is a request failure, not proof that the
+                // refreshed session is invalid. Preserve the new tokens.
+                if (retryError is DioException) {
+                  if (retryError.response?.statusCode == 401) {
+                    return handler.reject(
+                      _withCause(
+                        retryError,
+                        const SessionUnverifiedException(
+                          'The server rejected the request after refresh',
+                        ),
+                      ),
+                    );
+                  }
+                  return handler.next(retryError);
+                }
+                return handler.next(
+                  _withCause(e, RequestFailedAfterRefreshException(retryError)),
+                );
               }
-            } on RefreshRejectedException {
+            } on RefreshRejectedException catch (cause) {
+              // A missing refresh token only proves expiry when the original
+              // response explicitly said so. Otherwise this is unverifiable.
+              if (!definiteExpiry &&
+                  cause.cause is String &&
+                  cause.cause == 'No refresh token') {
+                return handler.reject(
+                  _withCause(e, SessionUnverifiedException(cause.cause)),
+                );
+              }
               await _clearExpiredSession();
-              return handler.reject(e);
-            } catch (_) {
-              // Refresh unavailable (network/5xx): let the original request fail
-              // and keep the existing session intact.
-              return handler.next(e);
+              return handler.reject(
+                _withCause(e, const SessionExpiredException()),
+              );
+            } catch (cause) {
+              // Refresh unavailable (network/5xx): keep the existing session
+              // and give the UI a truthful, retryable explanation.
+              return handler.reject(
+                _withCause(e, SessionUnverifiedException(cause)),
+              );
             }
+          }
+
+          if (e.response?.statusCode == 401 && e.error == null) {
+            // A 401 that remains after a successful refresh, or arrives from a
+            // custom client, must not be mislabeled as an expired session.
+            return handler.next(
+              _withCause(e, const SessionUnverifiedException()),
+            );
           }
           return handler.next(e);
         },

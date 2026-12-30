@@ -78,7 +78,11 @@ class _FakeFoodService implements FoodService {
   };
 
   @override
-  Future<String> resolveAccessAwareError(String fallback) async => fallback;
+  Future<String> resolveAccessAwareError(
+    String fallback, {
+    int? statusCode,
+    String? errorCode,
+  }) async => fallback;
 
   @override
   Future<Map<String, dynamic>> fetchBookingTimeline({

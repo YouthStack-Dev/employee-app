@@ -3,7 +3,13 @@ import '../models/announcement_model.dart';
 import '../services/announcement_service.dart';
 
 class AnnouncementProvider with ChangeNotifier {
-  final AnnouncementService _service = AnnouncementService();
+  AnnouncementProvider({AnnouncementService? service})
+    : _service = service ?? AnnouncementService();
+
+  final AnnouncementService _service;
+  int _sessionGeneration = 0;
+  int _requestGeneration = 0;
+  int _latestInboxRequest = 0;
 
   List<Announcement> _inbox = [];
   bool _isLoading = false;
@@ -16,6 +22,9 @@ class AnnouncementProvider with ChangeNotifier {
   int get unreadCount => _unreadCount;
 
   void clearSessionState() {
+    _sessionGeneration++;
+    _requestGeneration++;
+    _latestInboxRequest = _requestGeneration;
     _inbox = [];
     _isLoading = false;
     _error = null;
@@ -25,25 +34,38 @@ class AnnouncementProvider with ChangeNotifier {
 
   Future<void> fetchInbox({bool refresh = false}) async {
     if (_isLoading && !refresh) return;
-
+    final sessionGeneration = _sessionGeneration;
+    final requestGeneration = ++_requestGeneration;
+    _latestInboxRequest = requestGeneration;
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
       final result = await _service.getInbox();
-
-      if (result['success']) {
-        _inbox = result['data'] as List<Announcement>;
+      if (sessionGeneration != _sessionGeneration ||
+          _latestInboxRequest != requestGeneration) {
+        return;
+      }
+      if (result['success'] == true && result['data'] is List<Announcement>) {
+        _inbox = List<Announcement>.from(result['data'] as List<Announcement>);
         _calculateUnreadCount();
       } else {
-        _error = result['error'] ?? 'Failed to load announcements';
+        _error =
+            result['error']?.toString() ??
+            'Unable to load announcements. Please try again.';
       }
-    } catch (e) {
-      _error = e.toString();
+    } catch (_) {
+      if (sessionGeneration == _sessionGeneration &&
+          _latestInboxRequest == requestGeneration) {
+        _error = 'Unable to load announcements. Please try again.';
+      }
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (sessionGeneration == _sessionGeneration &&
+          _latestInboxRequest == requestGeneration) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -52,14 +74,13 @@ class AnnouncementProvider with ChangeNotifier {
   }
 
   Future<void> markAsRead(int announcementId) async {
-    // Optimistic UI update
     final index = _inbox.indexWhere((a) => a.announcementId == announcementId);
     if (index == -1) return;
 
     final originalAnnouncement = _inbox[index];
-    if (originalAnnouncement.deliveryStatus == 'read') return; // already read
+    if (originalAnnouncement.deliveryStatus == 'read') return;
+    final sessionGeneration = _sessionGeneration;
 
-    // Update locally
     _inbox[index] = Announcement(
       announcementId: originalAnnouncement.announcementId,
       title: originalAnnouncement.title,
@@ -76,31 +97,27 @@ class AnnouncementProvider with ChangeNotifier {
     notifyListeners();
 
     try {
-      // Fire API call asynchronously (fire & forget)
       final result = await _service.markAsRead(announcementId);
-
-      // Rollback if failed
-      if (!result['success']) {
-        final currentIndex = _inbox.indexWhere(
-          (a) => a.announcementId == announcementId,
-        );
-        if (currentIndex != -1) {
-          _inbox[currentIndex] = originalAnnouncement;
-          _error = result['error'] ?? 'Failed to mark as read on server';
-          _calculateUnreadCount();
-          notifyListeners();
-        }
+      if (sessionGeneration != _sessionGeneration) return;
+      if (result['success'] != true) {
+        _rollbackMarkAsRead(announcementId, originalAnnouncement);
+        _error = result['error']?.toString() ?? 'Unable to mark as read.';
+        notifyListeners();
       }
-    } catch (e) {
-      final currentIndex = _inbox.indexWhere(
-        (a) => a.announcementId == announcementId,
-      );
-      if (currentIndex != -1) {
-        _inbox[currentIndex] = originalAnnouncement;
-        _error = 'Failed to mark as read: $e';
-        _calculateUnreadCount();
+    } catch (_) {
+      if (sessionGeneration == _sessionGeneration) {
+        _rollbackMarkAsRead(announcementId, originalAnnouncement);
+        _error = 'Unable to mark as read. Please try again.';
         notifyListeners();
       }
     }
+  }
+
+  void _rollbackMarkAsRead(int announcementId, Announcement original) {
+    final currentIndex = _inbox.indexWhere(
+      (a) => a.announcementId == announcementId,
+    );
+    if (currentIndex != -1) _inbox[currentIndex] = original;
+    _calculateUnreadCount();
   }
 }

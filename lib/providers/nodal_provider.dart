@@ -16,6 +16,7 @@ class NodalProvider with ChangeNotifier {
   NodalScanResult? _lastResult;
 
   bool _isDisposed = false;
+  int _sessionGeneration = 0;
 
   NodalPoint? get assignment => _assignment;
   bool get isLoadingAssignment => _isLoadingAssignment;
@@ -26,6 +27,7 @@ class NodalProvider with ChangeNotifier {
   NodalScanResult? get lastResult => _lastResult;
 
   void clearSessionState() {
+    _sessionGeneration++;
     _assignment = null;
     _isLoadingAssignment = false;
     _assignmentError = null;
@@ -38,12 +40,13 @@ class NodalProvider with ChangeNotifier {
   Future<void> fetchAssignment({bool force = false}) async {
     if (_isLoadingAssignment) return;
     if (_assignment != null && !force) return;
+    final sessionGeneration = _sessionGeneration;
     _isLoadingAssignment = true;
     _assignmentError = null;
     _safeNotify();
 
     final result = await _service.getAssignment();
-    if (_isDisposed) return;
+    if (_isDisposed || sessionGeneration != _sessionGeneration) return;
     if (result['success'] == true && result['data'] is NodalPoint) {
       _assignment = result['data'] as NodalPoint;
       _assignmentError = null;
@@ -66,12 +69,13 @@ class NodalProvider with ChangeNotifier {
       return null;
     }
     if (_isScanning) return null;
+    final sessionGeneration = _sessionGeneration;
     _isScanning = true;
     _scanError = null;
     _safeNotify();
 
     final result = await _service.scan(normalized);
-    if (_isDisposed) return null;
+    if (_isDisposed || sessionGeneration != _sessionGeneration) return null;
     _isScanning = false;
     if (result['success'] == true) {
       _lastResult = result['data'] is NodalScanResult

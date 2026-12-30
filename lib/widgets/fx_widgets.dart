@@ -638,6 +638,8 @@ class FxTextField extends StatelessWidget {
   final int? maxLines;
   final int? maxLength;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final Iterable<String>? autofillHints;
   final bool readOnly;
   final VoidCallback? onTap;
   final String? errorText;
@@ -658,6 +660,8 @@ class FxTextField extends StatelessWidget {
     this.maxLines = 1,
     this.maxLength,
     this.onChanged,
+    this.onSubmitted,
+    this.autofillHints,
     this.readOnly = false,
     this.onTap,
     this.errorText,
@@ -698,6 +702,8 @@ class FxTextField extends StatelessWidget {
             readOnly: readOnly,
             onTap: onTap,
             onChanged: onChanged,
+            onSubmitted: onSubmitted,
+            autofillHints: autofillHints,
             style: FxText.bodyLg(),
             decoration: InputDecoration(
               hintText: hint,

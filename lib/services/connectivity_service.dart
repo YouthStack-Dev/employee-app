@@ -17,11 +17,13 @@ class ConnectivityService extends ChangeNotifier {
   final Connectivity _connectivity = Connectivity();
   StreamSubscription<List<ConnectivityResult>>? _subscription;
   Timer? _periodicCheck;
+  Future<bool>? _inFlightCheck;
 
   bool _isOnline = true;
   bool _hasWifi = false;
   bool _hasMobile = false;
   String _connectionType = 'unknown';
+  String _lastNotifiedStatus = 'Connected';
 
   bool get isOnline => _isOnline;
   bool get hasWifi => _hasWifi;
@@ -61,9 +63,20 @@ class ConnectivityService extends ChangeNotifier {
     }
   }
 
-  /// Actually pings a reliable host to confirm internet access.
-  /// This catches the "WiFi connected but no internet" case.
-  Future<bool> checkConnectivity() async {
+  /// Confirms real internet access by resolving the API host.
+  /// Overlapping checks share one in-flight request so a slow lookup cannot
+  /// stack up behind the periodic timer.
+  Future<bool> checkConnectivity() {
+    final pending = _inFlightCheck;
+    if (pending != null) return pending;
+    final future = _runConnectivityCheck();
+    _inFlightCheck = future;
+    return future.whenComplete(() {
+      if (identical(_inFlightCheck, future)) _inFlightCheck = null;
+    });
+  }
+
+  Future<bool> _runConnectivityCheck() async {
     try {
       final results = await _connectivity.checkConnectivity();
       _hasWifi = results.contains(ConnectivityResult.wifi);
@@ -77,7 +90,7 @@ class ConnectivityService extends ChangeNotifier {
 
       _connectionType = _hasWifi ? 'wifi' : (_hasMobile ? 'mobile' : 'other');
 
-      // Real internet check — DNS lookup is fast and reliable
+      // DNS lookup is fast and catches "WiFi connected but no internet".
       final apiHost = Uri.parse(ApiConstants.baseUrl).host;
       final result = await InternetAddress.lookup(apiHost)
           .timeout(const Duration(seconds: 5));
@@ -97,8 +110,13 @@ class ConnectivityService extends ChangeNotifier {
   }
 
   void _updateOnlineStatus(bool online) {
-    if (_isOnline != online) {
-      _isOnline = online;
+    final onlineChanged = _isOnline != online;
+    _isOnline = online;
+    final status = statusMessage;
+    // Also notify when only the explanatory status changes (for example WiFi
+    // drops to mobile data while offline), without rebuilding on every poll.
+    if (onlineChanged || status != _lastNotifiedStatus) {
+      _lastNotifiedStatus = status;
       notifyListeners();
     }
   }

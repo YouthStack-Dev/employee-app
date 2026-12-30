@@ -12,24 +12,21 @@ DioException _serverError(int? status, dynamic body) {
   );
 }
 
-Map<String, dynamic> _envelope(
-  String code, {
-  Map<String, dynamic>? details,
-}) =>
+Map<String, dynamic> _envelope(String code, {Map<String, dynamic>? details}) =>
     {
       'detail': {
         'success': false,
         'message': 'raw backend detail',
         'error_code': code,
         'details': details ?? {},
-      }
+      },
     };
 
 String _resolve(DioException error) => ApiError.resolve(
-      error,
-      feature: 'bookingUpdate',
-      fallback: AppErrorMessages.bookingUpdateFailed,
-    );
+  error,
+  feature: 'bookingUpdate',
+  fallback: AppErrorMessages.bookingUpdateFailed,
+);
 
 void main() {
   final activeCodes = <String>[
@@ -74,7 +71,10 @@ void main() {
       test('$code maps to a distinct update/rebook message', () {
         final message = _resolve(_serverError(400, _envelope(code)));
         expect(message, AppErrorMessages.bookingUpdate[code], reason: code);
-        expect(message, isNot(AppErrorMessages.booking['INVALID_BOOKING_STATUS']));
+        expect(
+          message,
+          isNot(AppErrorMessages.booking['INVALID_BOOKING_STATUS']),
+        );
         expect(message, isNot(contains('raw backend detail')));
         expect(message, isNot(contains('Exception')));
       });
@@ -106,10 +106,13 @@ void main() {
       test('${entry.key} resolves to a clear status message', () {
         final error = _serverError(
           400,
-          _envelope('INVALID_BOOKING_STATUS', details: {
-            'current_status': entry.key,
-            'allowed_statuses': ['REQUEST', 'CANCELLED'],
-          }),
+          _envelope(
+            'INVALID_BOOKING_STATUS',
+            details: {
+              'current_status': entry.key,
+              'allowed_statuses': ['REQUEST', 'CANCELLED'],
+            },
+          ),
         );
         final expected = entry.value == null
             ? AppErrorMessages.bookingUpdate['INVALID_BOOKING_STATUS']
@@ -124,10 +127,13 @@ void main() {
           'Trip already generated. Please contact administrator to modify this booking.';
       final error = _serverError(
         400,
-        _envelope('INVALID_BOOKING_STATUS', details: {
-          'current_status': 'Scheduled',
-          'allowed_statuses': ['REQUEST', 'CANCELLED'],
-        }),
+        _envelope(
+          'INVALID_BOOKING_STATUS',
+          details: {
+            'current_status': 'Scheduled',
+            'allowed_statuses': ['REQUEST', 'CANCELLED'],
+          },
+        ),
       );
       expect(AppErrorMessages.bookingUpdateStatus['SCHEDULED'], expected);
       expect(_resolve(error), expected);
@@ -138,25 +144,32 @@ void main() {
     for (final code in defensiveCodes) {
       test('$code is mapped separately from active update codes', () {
         expect(AppErrorMessages.bookingUpdate[code], isNull, reason: code);
-        expect(AppErrorMessages.bookingUpdateDefensive[code], isNotNull,
-            reason: code);
+        expect(
+          AppErrorMessages.bookingUpdateDefensive[code],
+          isNotNull,
+          reason: code,
+        );
         final message = _resolve(_serverError(409, _envelope(code)));
         expect(message, AppErrorMessages.bookingUpdateDefensive[code]);
         expect(message, isNot(contains('raw backend detail')));
       });
     }
 
-    test('BOOKING_ALREADY_ASSIGNED uses the shortened trip-generated message', () {
-      const expected =
-          'Trip already generated. Please contact administrator to modify this booking.';
-      expect(
+    test(
+      'BOOKING_ALREADY_ASSIGNED uses the shortened trip-generated message',
+      () {
+        const expected =
+            'Trip already generated. Please contact administrator to modify this booking.';
+        expect(
           AppErrorMessages.bookingUpdateDefensive['BOOKING_ALREADY_ASSIGNED'],
-          expected);
-      expect(
-          _resolve(_serverError(
-              409, _envelope('BOOKING_ALREADY_ASSIGNED'))),
-          expected);
-    });
+          expected,
+        );
+        expect(
+          _resolve(_serverError(409, _envelope('BOOKING_ALREADY_ASSIGNED'))),
+          expected,
+        );
+      },
+    );
   });
 
   group('Booking update fallbacks', () {
@@ -176,17 +189,19 @@ void main() {
     });
 
     test('top-level error_code is still recognized', () {
-      final message = _resolve(_serverError(400, {
-        'success': false,
-        'message': 'raw backend detail',
-        'error_code': 'BOOKING_CUTOFF',
-      }));
+      final message = _resolve(
+        _serverError(400, {
+          'success': false,
+          'message': 'raw backend detail',
+          'error_code': 'BOOKING_CUTOFF',
+        }),
+      );
       expect(message, AppErrorMessages.bookingUpdate['BOOKING_CUTOFF']);
     });
 
-    test('401 without a known code keeps the auth status message', () {
+    test('explicit token expiry keeps the session-expired message', () {
       final message = _resolve(_serverError(401, {'detail': 'Token expired'}));
-      expect(message, AppErrorMessages.fromStatusCode(401));
+      expect(message, AppErrorMessages.sessionExpired);
     });
   });
 
@@ -195,7 +210,10 @@ void main() {
       const expected =
           'Booking modification time has expired. Please contact your administrator.';
       expect(AppErrorMessages.bookingUpdate['BOOKING_CUTOFF'], expected);
-      expect(_resolve(_serverError(400, _envelope('BOOKING_CUTOFF'))), expected);
+      expect(
+        _resolve(_serverError(400, _envelope('BOOKING_CUTOFF'))),
+        expected,
+      );
     });
 
     test('CANCEL_CUTOFF uses the requested cancellation message', () {

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:permission_handler/permission_handler.dart';
-import '../providers/auth_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_theme.dart';
-import '../widgets/fx_widgets.dart';
+import '../providers/auth_provider.dart';
 import '../services/tracking_service.dart';
+import '../widgets/fx_widgets.dart';
 import 'forgot_password_screen.dart';
 import 'tenant_select_screen.dart';
 
@@ -19,47 +19,80 @@ class _LoginScreenState extends State<LoginScreen> {
   final _tenantController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _otpEmailController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _otpCodeController = TextEditingController();
+
+  bool _showPasswordLogin = true;
+  bool _showPhoneOtp = false;
   bool _isPasswordVisible = false;
+  bool _isOtpSent = false;
+  bool _isSubmitting = false;
+  bool _dependenciesInitialized = false;
 
   String? _tenantError;
   String? _usernameError;
   String? _passwordError;
-
-  // OTP toggle state
-  bool _showPasswordLogin = false;
-  bool _showPhoneOtp = false;
-  final _otpEmailController = TextEditingController();
-  final _phoneController = TextEditingController();
-  final _otpCodeController = TextEditingController();
-  bool _isOtpSent = false;
+  String? _formError;
+  String? _infoMessage;
+  String? _sessionMessage;
 
   @override
   void initState() {
     super.initState();
-    _requestPermissions();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _resumePendingPasswordReset();
+      _initializeLogin();
     });
   }
 
-  void _resumePendingPasswordReset() {
-    if (!mounted) return;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_dependenciesInitialized) return;
+    _dependenciesInitialized = true;
     final auth = Provider.of<AuthProvider>(context, listen: false);
-    if (!auth.hasPendingPasswordReset) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ForgotPasswordScreen(
-          initialTenantId: auth.pendingPasswordResetTenantId,
-          initialEmail: auth.pendingPasswordResetEmail,
-          initialStep: 2,
-        ),
-      ),
-    );
+    final arguments = ModalRoute.of(context)?.settings.arguments;
+    _sessionMessage =
+        auth.sessionMessage ??
+        (arguments is String && arguments.trim().isNotEmpty
+            ? arguments.trim()
+            : null);
   }
 
-  Future<void> _requestPermissions() async {
-    await [Permission.location, Permission.phone].request();
+  Future<void> _initializeLogin() async {
+    if (!mounted) return;
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (auth.hasPendingPasswordReset) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ForgotPasswordScreen(
+            initialTenantId: auth.pendingPasswordResetTenantId,
+            initialEmail: auth.pendingPasswordResetEmail,
+            initialStep: 2,
+          ),
+        ),
+      );
+      return;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final lastMethod = prefs.getString('last_login_method');
+    setState(() {
+      _tenantController.text = prefs.getString('last_tenant_id') ?? '';
+      final lastUsername = prefs.getString('last_username') ?? '';
+      _usernameController.text = lastUsername;
+      if (lastUsername.contains('@')) _otpEmailController.text = lastUsername;
+      if (!lastUsername.contains('@')) _phoneController.text = lastUsername;
+      if (lastMethod == 'email_otp') {
+        _showPasswordLogin = false;
+        _showPhoneOtp = false;
+      } else if (lastMethod == 'phone_otp') {
+        _showPasswordLogin = false;
+        _showPhoneOtp = true;
+      }
+    });
   }
 
   @override
@@ -73,104 +106,168 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  bool get _isBusy => _isSubmitting || context.read<AuthProvider>().isLoading;
+
   Future<void> _handleLogin() async {
+    if (_isBusy) return;
     final tenantId = _tenantController.text.trim();
     final username = _usernameController.text.trim();
     final password = _passwordController.text;
 
     setState(() {
-      _tenantError = tenantId.isEmpty ? 'Please enter your Tenant ID' : null;
-      _usernameError = username.isEmpty
-          ? 'Please enter your email or username'
-          : null;
-      _passwordError = password.isEmpty ? 'Please enter your password' : null;
+      _tenantError = tenantId.isEmpty ? 'Enter your organization ID' : null;
+      _usernameError = username.isEmpty ? 'Enter your email or username' : null;
+      _passwordError = password.isEmpty ? 'Enter your password' : null;
+      _formError = null;
+      _infoMessage = null;
     });
-
     if (_tenantError != null ||
         _usernameError != null ||
         _passwordError != null) {
       return;
     }
 
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final success = await auth.login(tenantId, username, password);
-
-    if (!mounted) return;
-
-    if (success) {
-      _passwordController.clear();
-      TrackingService.logEvent('email_login_success');
-      Navigator.pushReplacementNamed(context, '/schedules');
-    } else {
-      _toast(auth.error ?? 'Login failed', error: true);
+    setState(() => _isSubmitting = true);
+    final auth = context.read<AuthProvider>();
+    try {
+      final success = await auth.login(tenantId, username, password);
+      if (!mounted) return;
+      if (success) {
+        _passwordController.clear();
+        TrackingService.logEvent('email_login_success');
+        Navigator.pushReplacementNamed(context, '/schedules');
+      } else {
+        setState(() {
+          _formError = auth.error ?? 'Unable to log in. Please try again.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
   Future<void> _handleSendOtp({required bool isEmail}) async {
+    if (_isBusy) return;
     final username = isEmail
         ? _otpEmailController.text.trim()
         : _phoneController.text.trim();
     if (username.isEmpty) {
-      _toast(
-        isEmail ? 'Please enter your email' : 'Please enter your phone number',
-        error: true,
-      );
+      setState(() {
+        _formError = isEmail
+            ? 'Enter your email address'
+            : 'Enter your phone number';
+      });
       return;
     }
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final result = await auth.sendOtp(username);
+    if (isEmail && !_isValidEmail(username)) {
+      setState(() => _formError = 'Enter a valid email address');
+      return;
+    }
 
-    if (!mounted) return;
-
-    if (result) {
-      setState(() => _isOtpSent = true);
-      _toast('OTP sent successfully');
-    } else {
-      _toast(auth.error ?? 'Failed to send OTP', error: true);
+    setState(() {
+      _isSubmitting = true;
+      _formError = null;
+      _infoMessage = null;
+    });
+    final auth = context.read<AuthProvider>();
+    try {
+      final sent = await auth.sendOtp(username);
+      if (!mounted) return;
+      if (sent) {
+        setState(() {
+          _isOtpSent = true;
+          _infoMessage = isEmail
+              ? 'OTP sent. Check your email inbox and spam folder.'
+              : 'OTP sent by SMS. It may take a moment to arrive.';
+        });
+      } else {
+        setState(() => _formError = auth.error ?? 'Unable to send OTP.');
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
   Future<void> _handleVerifyOtp({required bool isEmail}) async {
+    if (_isBusy) return;
     final username = isEmail
         ? _otpEmailController.text.trim()
         : _phoneController.text.trim();
     final otp = _otpCodeController.text.trim();
-
     if (otp.isEmpty) {
-      _toast('Please enter the OTP', error: true);
+      setState(() => _formError = 'Enter the one-time password');
       return;
     }
 
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final success = await auth.verifyOtp(username, otp);
-
-    if (!mounted) return;
-
-    if (success) {
-      TrackingService.logEvent(
-        isEmail ? 'email_otp_login_success' : 'mobile_login_success',
-      );
-      Navigator.pushReplacementNamed(context, '/schedules');
-    } else if (auth.needsTenantSelection) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const TenantSelectScreen()),
-      );
-    } else {
-      _toast(auth.error ?? 'Invalid OTP', error: true);
+    setState(() {
+      _isSubmitting = true;
+      _formError = null;
+      _infoMessage = null;
+    });
+    final auth = context.read<AuthProvider>();
+    try {
+      final success = await auth.verifyOtp(username, otp);
+      if (!mounted) return;
+      if (success) {
+        TrackingService.logEvent(
+          isEmail ? 'email_otp_login_success' : 'mobile_login_success',
+        );
+        Navigator.pushReplacementNamed(context, '/schedules');
+      } else if (auth.needsTenantSelection) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const TenantSelectScreen()),
+        );
+      } else {
+        setState(() => _formError = auth.error ?? 'Unable to verify OTP.');
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
-  void _toast(String msg, {bool error = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: error ? FxColors.error : FxColors.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+  bool _isValidEmail(String value) {
+    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value);
+  }
+
+  void _clearMessages() {
+    _formError = null;
+    _infoMessage = null;
+  }
+
+  void _showPasswordForm() {
+    if (_isBusy) return;
+    setState(() {
+      _showPasswordLogin = true;
+      _showPhoneOtp = false;
+      _isOtpSent = false;
+      _otpCodeController.clear();
+      _clearMessages();
+    });
+  }
+
+  void _showEmailOtpForm() {
+    if (_isBusy) return;
+    TrackingService.logEvent('email_otp_selected');
+    setState(() {
+      _showPasswordLogin = false;
+      _showPhoneOtp = false;
+      _isOtpSent = false;
+      _otpCodeController.clear();
+      _clearMessages();
+    });
+  }
+
+  void _showPhoneOtpForm() {
+    if (_isBusy) return;
+    TrackingService.logEvent('phone_otp_selected');
+    setState(() {
+      _showPasswordLogin = false;
+      _showPhoneOtp = true;
+      _isOtpSent = false;
+      _otpCodeController.clear();
+      _clearMessages();
+    });
   }
 
   @override
@@ -191,41 +288,70 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
           Positioned.fill(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 24),
-              child: Column(
-                children: [
-                  _BrandHeader(),
-                  Transform.translate(
-                    offset: const Offset(0, -40),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: FxCard(
-                        padding: const EdgeInsets.all(24),
-                        borderRadius: BorderRadius.circular(28),
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 250),
-                          switchInCurve: Curves.easeOut,
-                          switchOutCurve: Curves.easeIn,
-                          child: _showPasswordLogin || _showPhoneOtp
-                              ? (_showPasswordLogin
-                                    ? KeyedSubtree(
-                                        key: const ValueKey('password'),
-                                        child: _buildPasswordForm(),
-                                      )
-                                    : KeyedSubtree(
-                                        key: const ValueKey('phone_otp'),
-                                        child: _buildOtpForm(),
-                                      ))
-                              : KeyedSubtree(
-                                  key: const ValueKey('email_otp'),
-                                  child: _buildOtpForm(),
+            child: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 24),
+                child: Column(
+                  children: [
+                    const _BrandHeader(),
+                    Transform.translate(
+                      offset: const Offset(0, -28),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: AutofillGroup(
+                          child: FxCard(
+                            padding: const EdgeInsets.all(24),
+                            borderRadius: BorderRadius.circular(28),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (_sessionMessage != null) ...[
+                                  _NoticeCard(
+                                    message: _sessionMessage!,
+                                    icon: Icons.lock_clock_rounded,
+                                  ),
+                                  const SizedBox(height: 16),
+                                ],
+                                if (_formError != null) ...[
+                                  _NoticeCard(
+                                    message: _formError!,
+                                    icon: Icons.error_outline_rounded,
+                                    error: true,
+                                  ),
+                                  const SizedBox(height: 16),
+                                ],
+                                if (_infoMessage != null) ...[
+                                  _NoticeCard(
+                                    message: _infoMessage!,
+                                    icon: Icons.check_circle_outline_rounded,
+                                    success: true,
+                                  ),
+                                  const SizedBox(height: 16),
+                                ],
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 220),
+                                  child: _showPasswordLogin
+                                      ? KeyedSubtree(
+                                          key: const ValueKey('password'),
+                                          child: _buildPasswordForm(),
+                                        )
+                                      : KeyedSubtree(
+                                          key: ValueKey(
+                                            _showPhoneOtp
+                                                ? 'phone_otp'
+                                                : 'email_otp',
+                                          ),
+                                          child: _buildOtpForm(),
+                                        ),
                                 ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -235,52 +361,56 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildPasswordForm() {
+    final loading = context.watch<AuthProvider>().isLoading || _isSubmitting;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            IconButton(
-              onPressed: () => setState(() {
-                _showPasswordLogin = false;
-                _showPhoneOtp = false;
-                _isOtpSent = false;
-                _otpCodeController.clear();
-              }),
-              icon: const Icon(
-                Icons.arrow_back_rounded,
-                color: FxColors.onSurface,
-              ),
-              tooltip: 'Go back',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            ),
-            const SizedBox(width: 8),
-            Text('Login to fleet account', style: FxText.headlineMd()),
-          ],
+        Text('Welcome back', style: FxText.headlineMd()),
+        const SizedBox(height: 6),
+        Text(
+          'Log in with your organization ID and password.',
+          style: FxText.body(color: FxColors.onSurfaceVariant),
         ),
         const SizedBox(height: 24),
         FxTextField(
           controller: _tenantController,
-          label: 'Tenant ID',
-          hint: 'Your organization ID',
+          label: 'Organization ID',
+          hint: 'e.g. HS001',
           prefixIcon: Icons.domain_rounded,
+          autofillHints: const [AutofillHints.organizationName],
+          textInputAction: TextInputAction.next,
+          readOnly: _isSubmitting,
           errorText: _tenantError,
           onChanged: (_) {
-            if (_tenantError != null) setState(() => _tenantError = null);
+            if (_tenantError != null || _formError != null) {
+              setState(() {
+                _tenantError = null;
+                _formError = null;
+              });
+            }
           },
+          onSubmitted: (_) => FocusScope.of(context).nextFocus(),
         ),
         const SizedBox(height: 16),
         FxTextField(
           controller: _usernameController,
-          label: 'Email / Username',
+          label: 'Email or username',
           hint: 'your.email@company.com',
           prefixIcon: Icons.badge_outlined,
           keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.username],
+          textInputAction: TextInputAction.next,
+          readOnly: _isSubmitting,
           errorText: _usernameError,
           onChanged: (_) {
-            if (_usernameError != null) setState(() => _usernameError = null);
+            if (_usernameError != null || _formError != null) {
+              setState(() {
+                _usernameError = null;
+                _formError = null;
+              });
+            }
           },
+          onSubmitted: (_) => FocusScope.of(context).nextFocus(),
         ),
         const SizedBox(height: 16),
         FxTextField(
@@ -289,32 +419,44 @@ class _LoginScreenState extends State<LoginScreen> {
           hint: 'Enter your password',
           prefixIcon: Icons.lock_outline_rounded,
           suffixIcon: _isPasswordVisible
-              ? Icons.visibility_off
-              : Icons.visibility,
+              ? Icons.visibility_off_rounded
+              : Icons.visibility_rounded,
           onSuffixTap: () =>
               setState(() => _isPasswordVisible = !_isPasswordVisible),
           obscure: !_isPasswordVisible,
+          autofillHints: const [AutofillHints.password],
+          textInputAction: TextInputAction.done,
+          readOnly: _isSubmitting,
           errorText: _passwordError,
           onChanged: (_) {
-            if (_passwordError != null) setState(() => _passwordError = null);
+            if (_passwordError != null || _formError != null) {
+              setState(() {
+                _passwordError = null;
+                _formError = null;
+              });
+            }
           },
+          onSubmitted: (_) => _handleLogin(),
         ),
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ForgotPasswordScreen(
-                  initialTenantId: _tenantController.text.trim().isEmpty
-                      ? null
-                      : _tenantController.text.trim(),
-                  initialEmail: _usernameController.text.trim().contains('@')
-                      ? _usernameController.text.trim()
-                      : null,
-                ),
-              ),
-            ),
+            onPressed: _isBusy
+                ? null
+                : () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ForgotPasswordScreen(
+                        initialTenantId: _tenantController.text.trim().isEmpty
+                            ? null
+                            : _tenantController.text.trim(),
+                        initialEmail:
+                            _usernameController.text.trim().contains('@')
+                            ? _usernameController.text.trim()
+                            : null,
+                      ),
+                    ),
+                  ),
             child: Text(
               'Forgot password?',
               style: FxText.titleSm(color: FxColors.primary),
@@ -322,13 +464,11 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Consumer<AuthProvider>(
-          builder: (_, auth, _) => FxPrimaryButton(
-            label: 'Login',
-            trailingIcon: Icons.arrow_forward_rounded,
-            onPressed: _handleLogin,
-            loading: auth.isLoading,
-          ),
+        FxPrimaryButton(
+          label: 'Log in',
+          trailingIcon: Icons.arrow_forward_rounded,
+          onPressed: loading ? null : _handleLogin,
+          loading: loading,
         ),
         const SizedBox(height: 24),
         _buildDivider(),
@@ -336,54 +476,26 @@ class _LoginScreenState extends State<LoginScreen> {
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: () {
-              TrackingService.logEvent('email_otp_selected');
-              setState(() {
-                _showPasswordLogin = false;
-                _showPhoneOtp = false;
-                _isOtpSent = false;
-                _otpCodeController.clear();
-              });
-            },
+            onPressed: loading ? null : _showEmailOtpForm,
             icon: const Icon(Icons.email_outlined, color: FxColors.primary),
             label: Text(
-              'Login with Email OTP',
+              'Log in with email OTP',
               style: FxText.titleSm(color: FxColors.primary),
             ),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              side: const BorderSide(color: FxColors.primary, width: 1.5),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
+            style: _outlinedButtonStyle(),
           ),
         ),
         const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: () {
-              TrackingService.logEvent('phone_otp_selected');
-              setState(() {
-                _showPhoneOtp = true;
-                _showPasswordLogin = false;
-                _isOtpSent = false;
-                _otpCodeController.clear();
-              });
-            },
+            onPressed: loading ? null : _showPhoneOtpForm,
             icon: const Icon(Icons.phone_rounded, color: FxColors.primary),
             label: Text(
-              'Login with Phone Number',
+              'Log in with phone OTP',
               style: FxText.titleSm(color: FxColors.primary),
             ),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              side: const BorderSide(color: FxColors.primary, width: 1.5),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
+            style: _outlinedButtonStyle(),
           ),
         ),
       ],
@@ -391,77 +503,102 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildOtpForm() {
-    final isEmail = !_showPasswordLogin && !_showPhoneOtp;
+    final isEmail = !_showPhoneOtp;
+    final loading = context.watch<AuthProvider>().isLoading || _isSubmitting;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (!isEmail)
-          Row(
-            children: [
-              IconButton(
-                onPressed: () => setState(() {
-                  _showPasswordLogin = false;
-                  _showPhoneOtp = false;
-                  _isOtpSent = false;
-                  _otpCodeController.clear();
-                }),
-                icon: const Icon(
-                  Icons.arrow_back_rounded,
-                  color: FxColors.onSurface,
-                ),
-                tooltip: 'Go back',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        Row(
+          children: [
+            IconButton(
+              onPressed: loading ? null : _showPasswordForm,
+              icon: const Icon(
+                Icons.arrow_back_rounded,
+                color: FxColors.onSurface,
               ),
-              const SizedBox(width: 8),
-            ],
-          ),
-        if (!isEmail) ...[
-          Text('Phone OTP Login', style: FxText.headlineSm()),
-          const SizedBox(height: 24),
-        ],
+              tooltip: 'Back to password login',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                isEmail ? 'Email OTP login' : 'Phone OTP login',
+                style: FxText.headlineSm(),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          isEmail
+              ? 'We will email you a one-time code to sign in.'
+              : 'We will text you a one-time code to sign in.',
+          style: FxText.body(color: FxColors.onSurfaceVariant),
+        ),
+        const SizedBox(height: 24),
         FxTextField(
           controller: isEmail ? _otpEmailController : _phoneController,
-          label: isEmail ? 'Email Address' : 'Phone Number',
+          label: isEmail ? 'Email address' : 'Phone number',
           hint: isEmail ? 'your.email@company.com' : '+91 9876543210',
           prefixIcon: isEmail ? Icons.email_outlined : Icons.phone_rounded,
           keyboardType: isEmail
               ? TextInputType.emailAddress
               : TextInputType.phone,
-          readOnly: _isOtpSent,
+          autofillHints: [
+            isEmail ? AutofillHints.email : AutofillHints.telephoneNumber,
+          ],
+          textInputAction: _isOtpSent
+              ? TextInputAction.next
+              : TextInputAction.done,
+          readOnly: _isOtpSent || loading,
+          onChanged: (_) {
+            if (_formError != null || _infoMessage != null) {
+              setState(_clearMessages);
+            }
+          },
+          onSubmitted: (_) {
+            if (_isOtpSent) {
+              FocusScope.of(context).nextFocus();
+            } else {
+              _handleSendOtp(isEmail: isEmail);
+            }
+          },
         ),
         if (_isOtpSent) ...[
           const SizedBox(height: 16),
           FxTextField(
             controller: _otpCodeController,
-            label: 'One-Time Password',
-            hint: 'Enter 6-digit OTP',
+            label: 'One-time password',
+            hint: 'Enter the 6-digit code',
             prefixIcon: Icons.pin_rounded,
             keyboardType: TextInputType.number,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            textInputAction: TextInputAction.done,
+            onChanged: (_) {
+              if (_formError != null) setState(() => _formError = null);
+            },
+            onSubmitted: (_) => _handleVerifyOtp(isEmail: isEmail),
           ),
         ],
         const SizedBox(height: 24),
-        Consumer<AuthProvider>(
-          builder: (_, auth, _) => FxPrimaryButton(
-            label: _isOtpSent ? 'Verify & Login' : 'Send OTP',
-            trailingIcon: Icons.arrow_forward_rounded,
-            onPressed: _isOtpSent
-                ? () => _handleVerifyOtp(isEmail: isEmail)
-                : () => _handleSendOtp(isEmail: isEmail),
-            loading: auth.isLoading,
-          ),
+        FxPrimaryButton(
+          label: _isOtpSent ? 'Verify & log in' : 'Send OTP',
+          trailingIcon: Icons.arrow_forward_rounded,
+          onPressed: loading
+              ? null
+              : (_isOtpSent
+                    ? () => _handleVerifyOtp(isEmail: isEmail)
+                    : () => _handleSendOtp(isEmail: isEmail)),
+          loading: loading,
         ),
         if (_isOtpSent) ...[
           const SizedBox(height: 12),
           Center(
             child: TextButton(
-              onPressed: () {
-                setState(() {
-                  _isOtpSent = false;
-                  _otpCodeController.clear();
-                });
-                _handleSendOtp(isEmail: isEmail);
-              },
+              onPressed: loading
+                  ? null
+                  : () => _handleSendOtp(isEmail: isEmail),
               child: Text(
                 'Resend OTP',
                 style: FxText.titleSm(color: FxColors.primary),
@@ -472,93 +609,45 @@ class _LoginScreenState extends State<LoginScreen> {
         const SizedBox(height: 16),
         _buildDivider(),
         const SizedBox(height: 16),
-        if (isEmail) ...[
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () {
-                TrackingService.logEvent('phone_otp_selected');
-                setState(() {
-                  _showPhoneOtp = true;
-                  _showPasswordLogin = false;
-                  _isOtpSent = false;
-                  _otpCodeController.clear();
-                });
-              },
-              icon: const Icon(Icons.phone_rounded, color: FxColors.primary),
-              label: Text(
-                'Login with Phone Number',
-                style: FxText.titleSm(color: FxColors.primary),
-              ),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                side: const BorderSide(color: FxColors.primary, width: 1.5),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: () => setState(() {
-              if (isEmail) {
-                _showPasswordLogin = true;
-                _showPhoneOtp = false;
-              } else {
-                _showPasswordLogin = false;
-                _showPhoneOtp = false;
-              }
-              _isOtpSent = false;
-              _otpCodeController.clear();
-            }),
-            icon: Icon(
-              isEmail ? Icons.domain_rounded : Icons.email_outlined,
+            onPressed: loading ? null : _showPasswordForm,
+            icon: const Icon(
+              Icons.lock_outline_rounded,
               color: FxColors.primary,
             ),
             label: Text(
-              isEmail ? 'Login with Tenant ID & Password' : 'Back to Email OTP',
+              'Use organization ID & password',
               style: FxText.titleSm(color: FxColors.primary),
             ),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              side: const BorderSide(color: FxColors.primary, width: 1.5),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
+            style: _outlinedButtonStyle(),
           ),
         ),
-        if (!isEmail) ...[
+        if (isEmail) ...[
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: () => setState(() {
-                _showPasswordLogin = true;
-                _showPhoneOtp = false;
-                _isOtpSent = false;
-                _otpCodeController.clear();
-              }),
-              icon: const Icon(Icons.domain_rounded, color: FxColors.primary),
+              onPressed: loading ? null : _showPhoneOtpForm,
+              icon: const Icon(Icons.phone_rounded, color: FxColors.primary),
               label: Text(
-                'Login with Tenant ID & Password',
+                'Use phone OTP instead',
                 style: FxText.titleSm(color: FxColors.primary),
               ),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                side: const BorderSide(color: FxColors.primary, width: 1.5),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
+              style: _outlinedButtonStyle(),
             ),
           ),
         ],
       ],
+    );
+  }
+
+  ButtonStyle _outlinedButtonStyle() {
+    return OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      side: const BorderSide(color: FxColors.primary, width: 1.2),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     );
   }
 
@@ -579,11 +668,59 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
+class _NoticeCard extends StatelessWidget {
+  final String message;
+  final IconData icon;
+  final bool error;
+  final bool success;
+
+  const _NoticeCard({
+    required this.message,
+    required this.icon,
+    this.error = false,
+    this.success = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = error
+        ? FxColors.error
+        : success
+        ? FxColors.success
+        : FxColors.primary;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: FxText.bodySm(
+                color: FxColors.onSurface,
+              ).copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _BrandHeader extends StatelessWidget {
+  const _BrandHeader();
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 280,
+      height: 250,
       child: Stack(
         children: [
           const Positioned.fill(
@@ -605,10 +742,9 @@ class _BrandHeader extends StatelessWidget {
           ),
           Padding(
             padding: EdgeInsets.only(
-              top: MediaQuery.of(context).padding.top + 32,
+              top: MediaQuery.of(context).padding.top + 24,
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
                   width: 64,
@@ -631,6 +767,14 @@ class _BrandHeader extends StatelessWidget {
                       fit: BoxFit.contain,
                     ),
                   ),
+                ),
+                const SizedBox(height: 12),
+                Text('Employee', style: FxText.headlineLg()),
+                const SizedBox(height: 4),
+                Text(
+                  'Rides, meals and work essentials in one place',
+                  textAlign: TextAlign.center,
+                  style: FxText.bodySm(color: FxColors.onSurfaceVariant),
                 ),
               ],
             ),
@@ -668,7 +812,10 @@ class _DotGridPainter extends CustomPainter {
 
 class _Divider extends StatelessWidget {
   const _Divider();
+
   @override
-  Widget build(BuildContext context) =>
-      Container(height: 1, color: FxColors.outlineVariant.withValues(alpha: 0.2));
+  Widget build(BuildContext context) => Container(
+    height: 1,
+    color: FxColors.outlineVariant.withValues(alpha: 0.2),
+  );
 }

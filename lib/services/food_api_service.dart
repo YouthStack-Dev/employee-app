@@ -33,6 +33,11 @@ class FoodApiError {
 
   static const String _genericFallback =
       'Something went wrong. Please try again.';
+  static const String foodUnavailable =
+      'Food ordering isn\'t available for your account right now. '
+      'Please try again or contact your transport admin.';
+  static const String foodUnverified =
+      'We couldn\'t verify your Food access right now. Please try again.';
 
   /// Converts a food-API [DioException] into a user-friendly message.
   static String resolve(DioException e, {String fallback = _genericFallback}) {
@@ -54,12 +59,26 @@ class FoodApiError {
       if (message != null) return message;
     }
 
+    if (statusCode == 401) {
+      // Only explicit token/session expiry may use Fleet's session copy.
+      // A plain MealFleet 401 may instead mean that Food is not provisioned
+      // for this employee, organization or office.
+      if (isDefiniteSessionExpiry(e)) return AppErrorMessages.sessionExpired;
+      final code = data is Map && data['detail'] is Map
+          ? _codeFromDetailMap(data['detail'] as Map<dynamic, dynamic>)
+          : null;
+      final mapped = code == null ? null : foodErrorMessages[code];
+      if (mapped != null) return mapped;
+      if (e.error is SessionUnverifiedException) return foodUnverified;
+      return foodUnavailable;
+    }
+
     // Structured `{detail: {...}}` and plain string `{detail: "..."}` bodies.
     final structured = _fromDetail(data);
     if (structured != null) return structured;
 
     if (statusCode != null && statusCode >= 400) {
-      return AppErrorMessages.fromStatusCode(statusCode);
+      return AppErrorMessages.statusMessage(statusCode, context: fallback);
     }
 
     return fallback;
@@ -144,9 +163,9 @@ class FoodApiError {
 /// - Own `Dio` instance pointed at [ApiConstants.foodBaseUrl].
 /// - Bearer-only auth: attaches the existing Fleet `access_token` read-only.
 ///   Never sends `X-Tenant-Id` (the food API derives tenancy from the token).
-/// - **No** 401 token-refresh and **no** forced logout: session lifecycle
-///   stays exclusively with the Fleet client so food errors cannot log the
-///   user out of the app.
+/// - Shares the Fleet single-flight token refresh. Only a definitively
+///   rejected refresh token clears the session; Food-specific 401s and
+///   temporary refresh failures never masquerade as a Fleet session expiry.
 class FoodApiService {
   FoodApiService({Dio? dio}) : _dio = dio ?? _buildDefaultDio();
 
@@ -436,36 +455,59 @@ class FoodApiService {
           return handler.next(options);
         },
         onError: (e, handler) async {
-          // MealFleet shares the Fleet access token. If it expires, refresh it
-          // through the same single-flight path used by the main API client.
+          // MealFleet shares the Fleet access token. Use the same single-flight
+          // refresh path, but keep Food authorization failures independent from
+          // the employee's Fleet session.
           if (e.response?.statusCode == 401 &&
               e.requestOptions.extra['_retry'] != true) {
             e.requestOptions.extra['_retry'] = true;
-            final refreshToken = await SessionStore.readRefreshToken();
-            if (refreshToken == null || refreshToken.isEmpty) {
-              return handler.next(e);
-            }
+            final definiteExpiry = isDefiniteSessionExpiry(e);
             try {
+              final refreshToken = await SessionStore.readRefreshToken();
+              if (refreshToken == null || refreshToken.isEmpty) {
+                if (definiteExpiry) {
+                  await ApiService.clearExpiredSession();
+                  return handler.reject(
+                    e.copyWith(error: const SessionExpiredException()),
+                  );
+                }
+                return handler.next(e);
+              }
+
               final newToken = await ApiService.refreshAccessToken();
               if (newToken == null) {
                 await ApiService.clearExpiredSession();
-                return handler.reject(e);
+                return handler.reject(
+                  e.copyWith(error: const SessionExpiredException()),
+                );
               }
               final options = e.requestOptions;
               options.headers['Authorization'] = 'Bearer $newToken';
               try {
                 final retryResponse = await dio.fetch(options);
                 return handler.resolve(retryResponse);
-              } catch (_) {
+              } catch (retryError) {
+                if (retryError is DioException) {
+                  return handler.next(retryError);
+                }
                 return handler.next(e);
               }
-            } on RefreshRejectedException {
+            } on RefreshRejectedException catch (cause) {
+              if (!definiteExpiry &&
+                  cause.cause is String &&
+                  cause.cause == 'No refresh token') {
+                return handler.next(
+                  e.copyWith(error: SessionUnverifiedException(cause.cause)),
+                );
+              }
               await ApiService.clearExpiredSession();
-              return handler.reject(e);
-            } catch (_) {
-              // Refresh unavailable: preserve the existing session and surface
-              // the original request failure.
-              return handler.next(e);
+              return handler.reject(
+                e.copyWith(error: const SessionExpiredException()),
+              );
+            } catch (cause) {
+              return handler.reject(
+                e.copyWith(error: SessionUnverifiedException(cause)),
+              );
             }
           }
           return handler.next(e);

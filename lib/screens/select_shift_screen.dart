@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/shift_model.dart';
 import '../providers/time_format_provider.dart';
 import '../utils/time_format.dart';
+import '../constants/error_messages.dart';
 import '../services/api_service.dart' show parseActiveModules;
 import '../services/shift_service.dart';
 import '../services/booking_service.dart';
@@ -216,7 +217,7 @@ class _SelectShiftScreenState extends State<SelectShiftScreen> {
 
       if (tenantId == null || employeeId == null) {
         setState(() {
-          _error = 'User session invalid. Please login again.';
+          _error = AppErrorMessages.sessionExpired;
           _isSubmitting = false;
         });
         return;

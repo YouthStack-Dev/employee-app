@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:employee_flutter/constants/error_messages.dart';
 import 'package:employee_flutter/models/food_booking_model.dart';
 import 'package:employee_flutter/models/food_cancellation_request_model.dart';
 import 'package:employee_flutter/models/food_collection_model.dart';
@@ -118,7 +119,11 @@ class _FakeFoodService implements FoodService {
   };
 
   @override
-  Future<String> resolveAccessAwareError(String fallback) async => fallback;
+  Future<String> resolveAccessAwareError(
+    String fallback, {
+    int? statusCode,
+    String? errorCode,
+  }) async => fallback;
 
   @override
   Future<Map<String, dynamic>> fetchBookingTimeline({
@@ -3562,4 +3567,96 @@ void main() {
       const Color(0xFFDC2626),
     );
   });
+
+  testWidgets('session expiry error view works without an AuthProvider', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService()
+      ..error = AppErrorMessages.sessionExpired;
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Please log in again'), findsOneWidget);
+    expect(find.text(AppErrorMessages.sessionExpired), findsOneWidget);
+    expect(find.text('Log in again'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+  });
+
+  testWidgets('tenant key change rebuilds the builder with a fresh cart', (
+    tester,
+  ) async {
+    _setLargeViewport(tester);
+    final firstTenant = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_dosa]),
+      ],
+    );
+    final secondTenant = _FakeFoodService(
+      menus: [
+        _pub('pub_b', 'BREAKFAST', [_idli]),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _TenantFoodHarness(
+          services: {'T1': firstTenant, 'T2': secondTenant},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Masala Dosa'), findsOneWidget);
+    expect(firstTenant.fetchCalls, 1);
+    expect(secondTenant.fetchCalls, 0);
+
+    await _selectMealQty(tester, 'Breakfast', 1);
+    expect(_cartSummary(tester), '1 item added');
+
+    await tester.tap(find.byKey(const Key('switch_tenant')));
+    await tester.pumpAndSettle();
+
+    expect(secondTenant.fetchCalls, 1);
+    expect(find.text('Idli'), findsOneWidget);
+    expect(find.text('Masala Dosa'), findsNothing);
+    expect(find.byKey(const Key('food_booking_qty_pit_1')), findsNothing);
+    expect(_cartSummary(tester), '0 items added');
+    expect(_reviewOrderEnabled(tester), isFalse);
+  });
+}
+
+class _TenantFoodHarness extends StatefulWidget {
+  const _TenantFoodHarness({required this.services});
+
+  final Map<String, _FakeFoodService> services;
+
+  @override
+  State<_TenantFoodHarness> createState() => _TenantFoodHarnessState();
+}
+
+class _TenantFoodHarnessState extends State<_TenantFoodHarness> {
+  String _tenant = 'T1';
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Column(
+        children: [
+          TextButton(
+            key: const Key('switch_tenant'),
+            onPressed: () => setState(() => _tenant = 'T2'),
+            child: const Text('Switch tenant'),
+          ),
+          Expanded(
+            child: FoodBookingBuilderScreen(
+              key: ValueKey('food-$_tenant'),
+              foodService: widget.services[_tenant],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

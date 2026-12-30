@@ -94,7 +94,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                         ],
                       ),
                     )
-                  else if (provider.error != null)
+                  else if (provider.error != null && items.isEmpty)
                     SliverFillRemaining(
                       hasScrollBody: false,
                       child: _errorView(provider.error!, () => provider.fetchInbox(refresh: true)),
@@ -104,7 +104,14 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                       hasScrollBody: false,
                       child: _emptyState(),
                     )
-                  else
+                  else ...[
+                    if (provider.error != null)
+                      SliverToBoxAdapter(
+                        child: _inlineErrorBanner(
+                          provider.error!,
+                          () => provider.fetchInbox(refresh: true),
+                        ),
+                      ),
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                       sliver: SliverList(
@@ -117,6 +124,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                         ),
                       ),
                     ),
+                  ],
                 ],
               ),
             );
@@ -250,6 +258,35 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
           Text("You're all caught up — new announcements will land here.",
               textAlign: TextAlign.center,
               style: FxText.body(color: FxColors.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+
+  Widget _inlineErrorBanner(String message, VoidCallback onRetry) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+      padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+      decoration: BoxDecoration(
+        color: FxColors.error.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: FxColors.error.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, color: FxColors.error, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '$message Showing your last update.',
+              style: FxText.bodySm(color: FxColors.error),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Try again',
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded, color: FxColors.error, size: 20),
+          ),
         ],
       ),
     );
