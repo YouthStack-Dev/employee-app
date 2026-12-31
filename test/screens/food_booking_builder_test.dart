@@ -549,11 +549,13 @@ FoodBooking _booking(
   String mealType,
   String status, {
   String? publicationId,
+  List<FoodBookingItem> items = const <FoodBookingItem>[],
 }) => FoodBooking(
   serviceDate: serviceDate,
   mealType: mealType,
   status: status,
   publicationId: publicationId,
+  items: items,
 );
 
 void main() {
@@ -1862,6 +1864,141 @@ void main() {
     await _selectMealQty(tester, 'Lunch', 1);
     expect(_cartSummary(tester), '1 item added');
     expect(find.text('Booked'), findsOneWidget);
+  });
+
+  testWidgets(
+    'confirmed multi-item booking marks only the ordered item as booked',
+    (tester) async {
+      final fake = _FakeFoodService(
+        menus: [
+          _pub('pub_l', 'LUNCH', [_dosa, _idli]),
+          _pub('pub_d', 'DINNER', [_soup]),
+        ],
+        bookingData: [
+          _booking(
+            _dateKey(_today()),
+            'LUNCH',
+            'CONFIRMED',
+            publicationId: 'pub_l',
+            items: const [
+              FoodBookingItem(
+                publicationItemId: 'pit_1',
+                itemName: 'Masala Dosa',
+                quantity: 1,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _wrap(FoodBookingBuilderScreen(foodService: fake)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Already booked for this date'), findsOneWidget);
+
+      // Only the ordered item carries the Booked badge.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('item_card_pit_1')),
+          matching: find.text('Booked'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('item_card_pit_2')),
+          matching: find.text('Booked'),
+        ),
+        findsNothing,
+      );
+      // The unbought sibling is shown as unavailable, never as booked.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('item_card_pit_2')),
+          matching: find.text('Unavailable'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Booked'), findsOneWidget);
+      expect(find.text('Unavailable'), findsOneWidget);
+      expect(_mealControls(tester, 'Lunch', Icons.add_rounded), findsNothing);
+
+      // Another meal stays fully orderable.
+      await _selectMealQty(tester, 'Dinner', 1);
+      expect(_cartSummary(tester), '1 item added');
+    },
+  );
+
+  testWidgets('booked badge shows the ordered quantity when above one', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_l', 'LUNCH', [_dosa, _idli]),
+      ],
+      bookingData: [
+        _booking(
+          _dateKey(_today()),
+          'LUNCH',
+          'CONFIRMED',
+          publicationId: 'pub_l',
+          items: const [
+            FoodBookingItem(
+              publicationItemId: 'pit_1',
+              itemName: 'Masala Dosa',
+              quantity: 2,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Booked × 2'), findsOneWidget);
+    expect(find.text('Booked'), findsNothing);
+    expect(find.text('Unavailable'), findsOneWidget);
+  });
+
+  testWidgets('sibling publication of a booked meal stays orderable', (
+    tester,
+  ) async {
+    final fake = _FakeFoodService(
+      menus: [
+        _pub('pub_l1', 'LUNCH', [_dosa, _idli]),
+        _pub('pub_l2', 'LUNCH', [_soup]),
+      ],
+      bookingData: [
+        _booking(
+          _dateKey(_today()),
+          'LUNCH',
+          'CONFIRMED',
+          publicationId: 'pub_l1',
+          items: const [
+            FoodBookingItem(
+              publicationItemId: 'pit_1',
+              itemName: 'Masala Dosa',
+              quantity: 1,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(_wrap(FoodBookingBuilderScreen(foodService: fake)));
+    await tester.pumpAndSettle();
+
+    // Not every Lunch publication is booked, so the meal is not fully booked.
+    expect(find.text('Already booked for this date'), findsNothing);
+    expect(find.text('Booked'), findsOneWidget);
+    expect(find.text('Unavailable'), findsOneWidget);
+
+    // The open sibling publication can still be ordered.
+    await _selectMealQty(tester, 'Lunch', 1);
+    expect(_cartSummary(tester), '1 item added');
   });
 
   testWidgets('already-booked Lunch does not block Dinner', (tester) async {
