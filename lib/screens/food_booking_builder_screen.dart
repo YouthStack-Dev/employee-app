@@ -144,31 +144,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   /// Per-date menus, load state and selections, keyed by `yyyy-MM-dd`.
   final Map<String, _DateSelection> _byDate = <String, _DateSelection>{};
 
-  /// Already-booked (date, meal) keys for active bookings that carry no
-  /// publication id, e.g. '2026-12-20|BREAKFAST'. Such legacy bookings block
-  /// the whole meal. Only non-cancelled bookings (PENDING_PAYMENT or
-  /// CONFIRMED) are treated as booked.
-  final Set<String> _bookedKeys = <String>{};
-
-  /// Already-booked (date, publication id) keys for active bookings that do
-  /// carry a publication id, e.g. '2026-12-20|pub_42'. A booking for one
-  /// publication of a meal never blocks another publication of that meal.
-  final Set<String> _bookedPublicationKeys = <String>{};
-
-  /// Items actually ordered in a CONFIRMED publication booking, keyed by
-  /// `'date|publicationId'` → publication item id → ordered quantity. Only
-  /// these items carry the "Booked" badge; the rest of the publication is
-  /// merely no longer orderable (one active booking per publication).
-  final Map<String, Map<String, int>> _bookedItemsByPublication =
-      <String, Map<String, int>>{};
-
-  /// Whether the booking status has been fetched at least once.
-  bool _bookingsLoaded = false;
-
-  /// Set when fetching booking status failed; the previously known
-  /// booked keys are kept and no new bookings are assumed.
-  String? _bookingsError;
-
   /// Item ids whose long description is currently expanded to full text.
   final Set<String> _expandedDescriptions = <String>{};
 
@@ -190,7 +165,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     _weekStart = _mondayOf(_activeDate);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _load(_activeDate);
-      _loadBookings();
       _loadDeliveryWindows();
     });
   }
@@ -233,194 +207,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   }
 
   String get _activeKey => _dateKey(_activeDate);
-
-  /// Booking key for a (date key, meal type) pair.
-  String _bookedKey(String dateKey, String mealType) =>
-      '$dateKey|${mealType.toUpperCase()}';
-
-  /// Whether [mealType] is already booked for the date with key
-  /// [dateKey] by a booking that carries no publication id. Only CONFIRMED
-  /// bookings count; unpaid PENDING_PAYMENT and CANCELLED bookings never block
-  /// a new booking.
-  bool _isBookedFor(String dateKey, String? mealType) {
-    if (mealType == null || mealType.isEmpty) return false;
-    return _bookedKeys.contains(_bookedKey(dateKey, mealType));
-  }
-
-  /// Whether [publication] itself is already booked for [dateKey] — either
-  /// by a booking naming that publication, or by a legacy meal-level booking
-  /// with no publication id.
-  bool _isPublicationBooked(String dateKey, MenuPublication publication) {
-    final mealType = (publication.mealType ?? '').toUpperCase();
-    if (mealType.isNotEmpty && _isBookedFor(dateKey, mealType)) return true;
-    final id = publication.id ?? '';
-    if (id.isEmpty) return false;
-    return _bookedPublicationKeys.contains('$dateKey|$id');
-  }
-
-  /// Whether [item] was actually ordered in the confirmed booking for
-  /// [publication] on [dateKey]. A legacy meal-level booking (no publication
-  /// id) cannot identify items, so it marks every item of the meal as booked;
-  /// a publication-level booking with no item details falls back to treating
-  /// the whole publication as booked.
-  bool _isItemBooked(
-    String dateKey,
-    MenuPublication publication,
-    PublicationItem item,
-  ) {
-    final mealType = (publication.mealType ?? '').toUpperCase();
-    if (mealType.isNotEmpty && _isBookedFor(dateKey, mealType)) return true;
-    final publicationId = publication.id ?? '';
-    if (publicationId.isEmpty) return false;
-    final publicationKey = '$dateKey|$publicationId';
-    if (!_bookedPublicationKeys.contains(publicationKey)) return false;
-    final bookedItems = _bookedItemsByPublication[publicationKey];
-    if (bookedItems == null || bookedItems.isEmpty) return true;
-    final itemId = item.id ?? '';
-    return itemId.isNotEmpty && bookedItems.containsKey(itemId);
-  }
-
-  /// Quantity ordered for [item] in the confirmed booking, or null when it
-  /// was not part of a booking or the quantity is unknown (legacy bookings).
-  int? _bookedQuantityFor(
-    String dateKey,
-    MenuPublication publication,
-    PublicationItem item,
-  ) {
-    final publicationId = publication.id ?? '';
-    final itemId = item.id ?? '';
-    if (publicationId.isEmpty || itemId.isEmpty) return null;
-    return _bookedItemsByPublication['$dateKey|$publicationId']?[itemId];
-  }
-
-  /// Whether every publication of [mealType] on the date handled by [sel]
-  /// is already booked, so the meal as a whole can no longer be ordered.
-  /// A meal with no publications is never "fully booked" here.
-  bool _isMealFullyBooked(String dateKey, String mealType, _DateSelection sel) {
-    if (_isBookedFor(dateKey, mealType)) return true;
-    final publications = _publicationsFor(sel, mealType);
-    if (publications.isEmpty) return false;
-    return publications.every((p) => _isPublicationBooked(dateKey, p));
-  }
-
-  /// Fetches the current employee's bookings once (or on force) and records the
-  /// (date, meal) pairs that are confirmed. Unpaid bookings do not block the
-  /// cart and are reused when the order is confirmed again.
-  Future<void> _loadBookings({bool force = false}) async {
-    if (!force && _bookingsLoaded) return;
-    final result = await _foodService.fetchBookings();
-    if (!mounted) return;
-    if (result['success'] == true) {
-      _bookingsLoaded = true;
-      _bookingsError = null;
-      final data = result['data'];
-      final keys = <String>{};
-      final publicationKeys = <String>{};
-      final bookedItemsByPublication = <String, Map<String, int>>{};
-      if (data is List) {
-        for (final b in data.whereType<FoodBooking>()) {
-          // Only a confirmed booking blocks re-ordering. A PENDING_PAYMENT
-          // order is unpaid and must remain available to add to the cart.
-          if (!b.isConfirmed) {
-            continue;
-          }
-          final serviceDate = b.serviceDate;
-          final mealType = b.mealType;
-          if (serviceDate == null ||
-              serviceDate.isEmpty ||
-              mealType == null ||
-              mealType.isEmpty) {
-            continue;
-          }
-          final d = DateTime.tryParse(serviceDate);
-          if (d == null) continue;
-          final dateKey = _dateKey(d);
-          final publicationId = b.publicationId ?? '';
-          if (publicationId.isNotEmpty) {
-            // Booked at publication granularity: this blocks only that
-            // publication, never a sibling publication of the same meal.
-            final publicationKey = '$dateKey|$publicationId';
-            publicationKeys.add(publicationKey);
-            // Record only the items actually ordered so the UI can mark
-            // those items as Booked instead of every item in the menu.
-            final bookedItems = <String, int>{};
-            for (final item in b.items) {
-              final itemId = item.publicationItemId ?? '';
-              if (itemId.isEmpty) continue;
-              final quantity = item.quantity;
-              bookedItems[itemId] = quantity == null || quantity < 1
-                  ? 1
-                  : quantity;
-            }
-            bookedItemsByPublication[publicationKey] = bookedItems;
-          } else {
-            keys.add(_bookedKey(dateKey, mealType));
-          }
-        }
-      }
-      setState(() {
-        _bookedKeys
-          ..clear()
-          ..addAll(keys);
-        _bookedPublicationKeys
-          ..clear()
-          ..addAll(publicationKeys);
-        _bookedItemsByPublication
-          ..clear()
-          ..addAll(bookedItemsByPublication);
-      });
-      _pruneBookedSelections();
-    } else {
-      // Keep any previously known booked keys; do not assume the
-      // request succeeded or that nothing is booked.
-      _bookingsLoaded = true;
-      final fallback =
-          result['error']?.toString() ??
-          'Unable to load your food bookings. Please try again.';
-      _bookingsError = await _foodService.resolveAccessAwareError(
-        fallback,
-        statusCode: result['statusCode'] as int?,
-        errorCode: result['errorCode']?.toString(),
-      );
-    }
-  }
-
-  /// Drops selections that are already booked, so booked publications are
-  /// never submitted. Pruning is per publication: quantities belonging to a
-  /// booked publication are removed, while quantities of sibling
-  /// publications of the same meal stay selected. A legacy meal-level
-  /// booking (no publication id) still drops the whole meal.
-  void _pruneBookedSelections() {
-    for (final date in _dates) {
-      final key = _dateKey(date);
-      final sel = _byDate[key];
-      if (sel == null) continue;
-      for (final meal in List<String>.from(sel.selectedMeals)) {
-        if (_isBookedFor(key, meal)) {
-          sel.selectedMeals.remove(meal);
-          sel.quantities.remove(meal);
-          continue;
-        }
-        final publications = _publicationsFor(sel, meal);
-        if (publications.isEmpty) continue;
-        final perMeal = sel.quantities[meal];
-        if (perMeal == null) continue;
-        var changed = false;
-        for (final publication in publications) {
-          if (!_isPublicationBooked(key, publication)) continue;
-          for (final item in publication.items) {
-            final id = item.id ?? '';
-            if (id.isEmpty) continue;
-            if (perMeal.remove(id) != null) changed = true;
-          }
-        }
-        if (changed && _orderedItemQuantities(sel, meal).isEmpty) {
-          sel.selectedMeals.remove(meal);
-          sel.quantities.remove(meal);
-        }
-      }
-    }
-  }
 
   /// Selection state of the active date (created on first mutation).
   _DateSelection get _sel =>
@@ -775,9 +561,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   void _increment(MenuPublication publication, PublicationItem item) {
     if (!_isAvailable(item)) return;
     final meal = (publication.mealType ?? '').toUpperCase();
-    // Items are visible directly; adding one selects its meal. Items of an
-    // already-booked publication can never be (re)added.
-    if (_isPublicationBooked(_activeKey, publication)) return;
+    // Items are visible directly; adding one selects its meal.
     final itemId = item.id ?? '';
     if (itemId.isEmpty) return;
     final sel = _sel;
@@ -1034,8 +818,8 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
     );
   }
 
-  /// Opens payment for one just-created booking and returns the refreshed
-  /// payment result. The builder's booked markers are refreshed afterwards.
+  /// Opens payment for one just-created booking and returns the payment
+  /// result.
   Future<FoodPaymentResult?> _openPayment(FoodBooking booking) async {
     final result = await Navigator.of(context).push<Object?>(
       MaterialPageRoute(
@@ -1065,7 +849,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           ),
         );
     }
-    await _loadBookings(force: true);
     return paymentResult;
   }
 
@@ -1102,7 +885,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           ),
         );
     }
-    await _loadBookings(force: true);
     return paymentResult;
   }
 
@@ -2202,8 +1984,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       for (final publication in publications) {
         final publicationId = publication.id ?? '';
         if (publicationId.isEmpty) continue;
-        // Already-booked publications are never submitted.
-        if (_isPublicationBooked(dateKey, publication)) continue;
         // Only this publication's own item ids, quantities > 0.
         final itemQuantities = <String, int>{};
         final itemNames = <String>[];
@@ -2259,11 +2039,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           });
         }
       }
-    }
-    // Refresh booking status after a successful booking so the newly
-    // booked publication is marked as already booked.
-    if (outcomes.any((o) => o.ok)) {
-      await _loadBookings(force: true);
     }
     return outcomes;
   }
@@ -2612,14 +2387,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               ),
             ],
           ),
-          if (_bookingsError != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                _bookingsError!,
-                style: FxText.body(color: FoodColors.rose600),
-              ),
-            ),
           const SizedBox(height: 8),
           SizedBox(
             height: 88,
@@ -2834,13 +2601,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
               ),
             ),
           ],
-          if (_isMealFullyBooked(_activeKey, mealType, _sel)) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Already booked for this date',
-              style: FxText.bodySm(color: FoodColors.slate400),
-            ),
-          ],
           const SizedBox(height: 8),
           if (itemCount == 0)
             Text(
@@ -2856,28 +2616,17 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
 
   /// All items of [publications] as one flat list of web-style item cards,
   /// deduped by item id so a duplicated id renders once (and can never
-  /// duplicate a widget key). Only the items actually ordered in a confirmed
-  /// booking render with the "Booked" badge; the remaining items of that
-  /// publication stay visible but cannot be ordered (one active booking per
-  /// publication).
+  /// duplicate a widget key). Every available item shows its normal Add
+  /// control, even when it was ordered before; only the menu/publication
+  /// availability data decides whether an item is unavailable.
   Widget _mealItems(List<MenuPublication> publications) {
     final children = <Widget>[];
     final seenIds = <String>{};
     for (final publication in publications) {
-      final publicationBooked = _isPublicationBooked(_activeKey, publication);
       for (final item in publication.items) {
         final id = item.id ?? '';
         if (id.isNotEmpty && !seenIds.add(id)) continue;
-        final itemBooked = _isItemBooked(_activeKey, publication, item);
-        children.add(
-          _itemCard(
-            publication,
-            item,
-            booked: itemBooked,
-            bookedQuantity: _bookedQuantityFor(_activeKey, publication, item),
-            locked: publicationBooked && !itemBooked,
-          ),
-        );
+        children.add(_itemCard(publication, item));
         children.add(const SizedBox(height: 8));
       }
     }
@@ -2888,20 +2637,11 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
   }
 
   /// One published menu item as a web `FoodItemCard`: dietary mark, name,
-  /// description, price and — depending on state — a "Booked" badge, the
-  /// "Unavailable" badge, an "Add" button or the quantity stepper.
-  ///
-  /// [booked] marks an item that was actually ordered; [locked] marks an
-  /// unbought item of an already-booked publication, which can no longer be
-  /// added to that booking (shown as unavailable rather than booked).
-  Widget _itemCard(
-    MenuPublication publication,
-    PublicationItem item, {
-    bool booked = false,
-    int? bookedQuantity,
-    bool locked = false,
-  }) {
-    final available = _isAvailable(item) && !locked;
+  /// description, price and — depending on menu availability and the current
+  /// selection — an "Unavailable" badge, an "Add" button or the quantity
+  /// stepper. Previous bookings never affect what is shown here.
+  Widget _itemCard(MenuPublication publication, PublicationItem item) {
+    final available = _isAvailable(item);
     final meal = (publication.mealType ?? '').toUpperCase();
     final qty = _qty(meal, item.id ?? '');
     final dietaryColor = _dietaryColor(item.dietaryType);
@@ -2914,16 +2654,12 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
       key: Key('item_card_${item.id}'),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: booked || qty > 0
+        color: qty > 0
             ? FoodColors.blue50.withValues(alpha: 0.4)
             : Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: booked
-              ? FoodColors.blue200
-              : qty > 0
-              ? FoodColors.blue300
-              : FoodColors.slate100,
+          color: qty > 0 ? FoodColors.blue300 : FoodColors.slate100,
         ),
       ),
       child: Row(
@@ -2944,7 +2680,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
                 Text(
                   item.itemName ?? 'Item',
                   style: FxText.titleSm(
-                    color: available && !booked
+                    color: available
                         ? FoodColors.slate900
                         : FoodColors.slate500,
                   ),
@@ -2979,9 +2715,7 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          if (booked)
-            _bookedBadge(quantity: bookedQuantity)
-          else if (!available)
+          if (!available)
             _unavailableBadge()
           else if (qty == 0)
             _addButton(publication, item)
@@ -3046,34 +2780,6 @@ class _FoodBookingBuilderScreenState extends State<FoodBookingBuilderScreen> {
           onTap: () => _increment(publication, item),
         ),
       ],
-    );
-  }
-
-  /// Blue "Booked" badge — this item was part of a confirmed booking. Shows
-  /// the ordered quantity when more than one unit was booked.
-  Widget _bookedBadge({int? quantity}) {
-    final label = quantity != null && quantity > 1
-        ? 'Booked × $quantity'
-        : 'Booked';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: FoodColors.blue100,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: FoodColors.blue200),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.check_circle_rounded,
-            size: 13,
-            color: FoodColors.blue700,
-          ),
-          const SizedBox(width: 4),
-          Text(label, style: FxText.titleSm(color: FoodColors.blue700)),
-        ],
-      ),
     );
   }
 
