@@ -103,6 +103,8 @@ const Map<String, String> foodErrorMessages = {
       'Confirmed bookings need a cancellation request.',
   'FOOD_CANCELLATION_REQUEST_PENDING':
       'A cancellation request is already pending.',
+  'FOOD_CANCELLATION_REQUEST_APPROVED':
+      'Cancellation has already been approved for this booking.',
   'FOOD_PAYMENT_PENDING': 'Payment is still pending for this booking.',
   'FOOD_PAYMENT_REFUND_REQUIRED': 'A refund is required before cancelling.',
   'FOOD_CANCELLATION_CUTOFF_PASSED': 'The cancellation cutoff has passed.',

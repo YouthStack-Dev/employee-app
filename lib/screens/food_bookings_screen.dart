@@ -34,7 +34,8 @@ class FoodBookingsScreen extends StatefulWidget {
   State<FoodBookingsScreen> createState() => _FoodBookingsScreenState();
 }
 
-class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
+class _FoodBookingsScreenState extends State<FoodBookingsScreen>
+    with WidgetsBindingObserver {
   late final FoodService _foodService;
   List<FoodBooking> _bookings = <FoodBooking>[];
 
@@ -56,11 +57,28 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _foodService = widget.foodService ?? FoodService();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fetch();
       _loadDeliveryWindows();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Vendor approvals and refund completion happen outside the app. Refresh
+  /// when the user returns to the foreground so booking status and the latest
+  /// cancellation decision are not left stale.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && !_isLoading) {
+      _fetch();
+    }
   }
 
   /// Delivery windows per meal type ("8:00 AM – 9:30 AM"); failures are
@@ -224,7 +242,19 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     if (bookingId == null) return null;
     final rows = _requests[bookingId];
     if (rows == null || rows.isEmpty) return null;
-    return rows.last;
+    // The API returns requests newest-first, but do not assume input order:
+    // pick the newest parseable requested_at and keep server order on ties or
+    // when timestamps are absent.
+    FoodCancellationRequest? latest;
+    DateTime? latestAt;
+    for (final row in rows) {
+      final parsed = DateTime.tryParse((row.requestedAt ?? '').trim());
+      if (parsed != null && (latestAt == null || parsed.isAfter(latestAt))) {
+        latest = row;
+        latestAt = parsed;
+      }
+    }
+    return latest ?? rows.first;
   }
 
   String _titleCase(String? value) {
@@ -409,8 +439,8 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     );
   }
 
-  Future<void> _openHistory(FoodBooking booking) {
-    return Navigator.of(context).push<void>(
+  Future<void> _openHistory(FoodBooking booking) async {
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => FoodBookingHistoryScreen(
           booking: booking,
@@ -418,6 +448,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
         ),
       ),
     );
+    if (mounted) await _fetch();
   }
 
   /// Opens the employee payment flow for a pending booking. The list is
@@ -649,12 +680,13 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     final total = _totalOf(booking);
     final shortId = _shortId(booking.id);
     final request = _latestRequest(booking.id);
-    final hasPendingRequest =
-        (request?.status ?? '').toUpperCase() == 'PENDING';
+    final requestStatus = (request?.status ?? '').toUpperCase();
+    final hasActiveRequest =
+        requestStatus == 'PENDING' || requestStatus == 'APPROVED';
     final canCancel =
         (booking.status == 'CONFIRMED' ||
             booking.status == 'PENDING_PAYMENT') &&
-        !hasPendingRequest;
+        !hasActiveRequest;
     final canPickup =
         booking.status == 'CONFIRMED' && booking.fulfillmentStatus == 'READY';
     final canPay = booking.requiresPayment && (booking.id ?? '').isNotEmpty;
@@ -754,7 +786,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
           ],
           if (request != null) ...[
             const SizedBox(height: 10),
-            _cancellationStatus(request),
+            _cancellationStatus(request, booking),
           ],
           if (canPay || canCancel || canPickup || canHistory) ...[
             const SizedBox(height: 12),
@@ -810,7 +842,10 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
     );
   }
 
-  Widget _cancellationStatus(FoodCancellationRequest request) {
+  Widget _cancellationStatus(
+    FoodCancellationRequest request,
+    FoodBooking booking,
+  ) {
     final status = (request.status ?? '').toUpperCase();
     final pending = status == 'PENDING';
     final approved = status == 'APPROVED';
@@ -829,8 +864,11 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen> {
         : rejected
         ? FoodColors.rose50
         : FoodColors.slate100;
+    final awaitingRefund = approved && booking.status == 'CONFIRMED';
     final label = pending
         ? 'Cancellation pending · awaiting vendor review'
+        : awaitingRefund
+        ? 'Cancellation approved · refund processing'
         : 'Cancellation ${status.toLowerCase()}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

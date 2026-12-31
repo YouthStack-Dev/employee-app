@@ -484,4 +484,141 @@ void main() {
     // The booking's meal window is rendered on the card.
     expect(find.text('Delivery 12:30 PM – 2:00 PM'), findsOneWidget);
   });
+
+  testWidgets('newest approved request wins over an older rejected request', (
+    tester,
+  ) async {
+    final service = _FakeFoodService(
+      bookings: [_booking(status: 'CONFIRMED', payerType: 'EMPLOYEE')],
+      requests: {
+        'bk1': [
+          FoodCancellationRequest.fromJson({
+            'id': 'cr_2',
+            'booking_id': 'bk1',
+            'status': 'APPROVED',
+            'reason': 'Second request',
+            'vendor_response': 'Approved by vendor',
+            'requested_at': '2026-12-31T10:00:00Z',
+          }),
+          FoodCancellationRequest.fromJson({
+            'id': 'cr_1',
+            'booking_id': 'bk1',
+            'status': 'REJECTED',
+            'reason': 'First request',
+            'vendor_response': 'Already prepared',
+            'requested_at': '2026-12-30T10:00:00Z',
+          }),
+        ],
+      },
+    );
+
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Cancellation approved · refund processing'),
+      findsOneWidget,
+    );
+    expect(find.text('Vendor: Approved by vendor'), findsOneWidget);
+    expect(find.text('Cancellation rejected'), findsNothing);
+    expect(find.text('Vendor: Already prepared'), findsNothing);
+    expect(find.byKey(const Key('cancel_booking_bk1')), findsNothing);
+  });
+
+  testWidgets('cancelled booking hides Paid and Cancel with approved request', (
+    tester,
+  ) async {
+    final service = _FakeFoodService(
+      bookings: [
+        _booking(
+          status: 'CANCELLED',
+          fulfillment: 'CANCELLED',
+          payerType: 'EMPLOYEE',
+        ),
+      ],
+      requests: {
+        'bk1': [
+          FoodCancellationRequest.fromJson({
+            'id': 'cr_2',
+            'booking_id': 'bk1',
+            'status': 'APPROVED',
+            'vendor_response': 'Approved by vendor',
+            'requested_at': '2026-12-31T10:00:00Z',
+          }),
+          FoodCancellationRequest.fromJson({
+            'id': 'cr_1',
+            'booking_id': 'bk1',
+            'status': 'REJECTED',
+            'vendor_response': 'Already prepared',
+            'requested_at': '2026-12-30T10:00:00Z',
+          }),
+        ],
+      },
+    );
+
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cancelled'), findsWidgets);
+    expect(find.text('Paid'), findsNothing);
+    expect(find.byKey(const Key('cancel_booking_bk1')), findsNothing);
+    expect(find.text('Cancellation approved'), findsOneWidget);
+    expect(find.text('Cancellation rejected'), findsNothing);
+  });
+
+  testWidgets('refreshes bookings and cancellations on app resume', (
+    tester,
+  ) async {
+    final approved = FoodCancellationRequest.fromJson({
+      'id': 'cr_2',
+      'booking_id': 'bk1',
+      'status': 'APPROVED',
+      'vendor_response': 'Approved by vendor',
+      'requested_at': '2026-12-31T10:00:00Z',
+    });
+    final rejected = FoodCancellationRequest.fromJson({
+      'id': 'cr_1',
+      'booking_id': 'bk1',
+      'status': 'REJECTED',
+      'vendor_response': 'Already prepared',
+      'requested_at': '2026-12-30T10:00:00Z',
+    });
+    final service = _FakeFoodService(
+      bookings: [_booking(status: 'CONFIRMED', payerType: 'EMPLOYEE')],
+      requests: {
+        'bk1': [approved, rejected],
+      },
+    );
+
+    await tester.pumpWidget(_wrap(service));
+    await tester.pumpAndSettle();
+    expect(service.fetchBookingsCalls, 1);
+    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('Paid'), findsOneWidget);
+
+    service.bookings = [
+      _booking(
+        status: 'CANCELLED',
+        fulfillment: 'CANCELLED',
+        payerType: 'EMPLOYEE',
+      ),
+    ];
+    service.requests = {
+      'bk1': [approved, rejected],
+    };
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(service.fetchBookingsCalls, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(service.fetchBookingsCalls, 2);
+    expect(find.text('Cancelled'), findsWidgets);
+    expect(find.text('Paid'), findsNothing);
+    expect(find.byKey(const Key('cancel_booking_bk1')), findsNothing);
+    expect(find.text('Cancellation approved'), findsOneWidget);
+    expect(find.text('Cancellation rejected'), findsNothing);
+  });
 }
