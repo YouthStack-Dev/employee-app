@@ -173,6 +173,11 @@ class _PaymentFakeService implements FoodService {
     reconcilePaymentCalls++;
     return reconcilePaymentResult;
   }
+
+  @override
+  Future<Map<String, dynamic>> reconcileRefund({
+    required String refundId,
+  }) async => {'success': false, 'error': 'not used'};
 }
 
 FoodBooking _booking({

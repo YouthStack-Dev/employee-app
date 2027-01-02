@@ -206,6 +206,11 @@ class _FakeFoodService implements FoodService {
   Future<Map<String, dynamic>> reconcilePayment({
     required String paymentId,
   }) async => {'success': false, 'error': 'not used'};
+
+  @override
+  Future<Map<String, dynamic>> reconcileRefund({
+    required String refundId,
+  }) async => {'success': false, 'error': 'not used'};
 }
 
 MenuPublication _pub(String id, String mealType, List<PublicationItem> items) =>

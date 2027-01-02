@@ -7,6 +7,8 @@ import '../models/food_booking_model.dart';
 import '../models/food_cancellation_request_model.dart';
 import '../models/food_collection_model.dart';
 import '../models/food_config_model.dart';
+import '../models/food_timeline_model.dart';
+import '../services/food_refund_sync.dart';
 import '../services/food_service.dart';
 import '../widgets/connectivity_widgets.dart';
 import '../widgets/food_ui.dart';
@@ -51,6 +53,10 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen>
   bool _isLoading = true;
   String? _error;
 
+  /// Monotonic tokens that make stale overlapping fetch results harmless.
+  int _fetchGeneration = 0;
+  int _windowsGeneration = 0;
+
   /// Client-side list filter: `upcoming` (default), `past` or `all`.
   String _filter = 'upcoming';
 
@@ -60,8 +66,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen>
     WidgetsBinding.instance.addObserver(this);
     _foodService = widget.foodService ?? FoodService();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _fetch();
-      _loadDeliveryWindows();
+      _refresh();
     });
   }
 
@@ -84,10 +89,15 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen>
   /// Delivery windows per meal type ("8:00 AM – 9:30 AM"); failures are
   /// silent — the cards simply stay without timings.
   Future<void> _loadDeliveryWindows({String? officeId}) async {
+    final generation = ++_windowsGeneration;
     final result = await _foodService.fetchActiveDeliveryWindows(
       officeId: officeId,
     );
-    if (!mounted || result['success'] != true) return;
+    if (!mounted ||
+        generation != _windowsGeneration ||
+        result['success'] != true) {
+      return;
+    }
     final data = result['data'];
     if (data is! List) return;
     final windows = <String, ActiveDeliveryWindow>{};
@@ -116,66 +126,118 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen>
     }
   }
 
+  /// Reloads bookings (including pending refund reconciliation) and delivery
+  /// windows together. Used by the Refresh pill, pull-to-refresh and startup.
+  Future<void> _refresh() async {
+    _windowsOfficeFallbackTried = false;
+    await Future.wait([_fetch(), _loadDeliveryWindows()]);
+  }
+
   Future<void> _fetch() async {
+    final generation = ++_fetchGeneration;
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _error = null;
     });
-    final result = await _foodService.fetchBookings();
-    if (!mounted) return;
 
-    if (result['success'] != true) {
-      final fallback =
-          result['error']?.toString() ??
-          'Unable to load your food bookings. Please try again.';
-      final accessAwareError = await _foodService.resolveAccessAwareError(
-        fallback,
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final result = await _foodService.fetchBookings();
+      if (!mounted || generation != _fetchGeneration) return;
+
+      if (result['success'] != true) {
+        final fallback =
+            result['error']?.toString() ??
+            'Unable to load your food bookings. Please try again.';
+        final accessAwareError = await _foodService.resolveAccessAwareError(
+          fallback,
+        );
+        if (!mounted || generation != _fetchGeneration) return;
+        setState(() {
+          _isLoading = false;
+          _bookings = <FoodBooking>[];
+          _requests.clear();
+          _error = accessAwareError;
+        });
+        return;
+      }
+
+      final data = result['data'];
+      // Unpaid employee orders are intentionally not shown in My Bookings.
+      // They appear only after the server confirms the payment and booking.
+      final bookings = data is List
+          ? data
+                .whereType<FoodBooking>()
+                .where((booking) => !booking.isPendingPayment)
+                .toList(growable: false)
+          : <FoodBooking>[];
+
+      // Pull each booking's cancellation-request history (for status display).
+      // Per-booking failures are non-fatal, mirroring useFoodBookings.
+      final entries = await Future.wait(
+        bookings.where((b) => (b.id ?? '').isNotEmpty).map((b) async {
+          final id = b.id!;
+          final res = await _foodService.fetchCancellationRequests(
+            bookingId: id,
+          );
+          final rows = res['success'] == true && res['data'] is List
+              ? (res['data'] as List)
+                    .whereType<FoodCancellationRequest>()
+                    .toList(growable: false)
+              : const <FoodCancellationRequest>[];
+          return MapEntry<String, List<FoodCancellationRequest>>(id, rows);
+        }),
       );
-      if (!mounted) return;
+      if (!mounted || generation != _fetchGeneration) return;
+
+      // An approved cancellation on a still-confirmed booking may have a
+      // gateway refund settled at Cashfree while the webhook was missed.
+      // Reconcile it during load, then refetch bookings and requests once so
+      // the card and refund state settle without a manual vendor action.
+      if (attempt == 0) {
+        final rowsById = <String, List<FoodCancellationRequest>>{
+          for (final entry in entries) entry.key: entry.value,
+        };
+        final awaitingRefund = bookings.where((booking) {
+          final id = booking.id;
+          if (id == null || booking.status != 'CONFIRMED') return false;
+          final request = _latestRequestFromRows(rowsById[id]);
+          return (request?.status ?? '').trim().toUpperCase() == 'APPROVED';
+        }).toList(growable: false);
+        if (awaitingRefund.isNotEmpty) {
+          final changed = await Future.wait(
+            awaitingRefund.map((booking) async {
+              final id = booking.id!;
+              final refundResult = await _foodService.fetchBookingRefunds(
+                bookingId: id,
+              );
+              if (refundResult['success'] != true ||
+                  refundResult['data'] is! List) {
+                return false;
+              }
+              final refunds = (refundResult['data'] as List)
+                  .whereType<FoodRefund>()
+                  .toList(growable: false);
+              if (refunds.isEmpty) return false;
+              return reconcilePendingGatewayRefunds(_foodService, refunds);
+            }),
+          );
+          if (!mounted || generation != _fetchGeneration) return;
+          if (changed.any((didChange) => didChange)) continue;
+        }
+      }
+
       setState(() {
         _isLoading = false;
-        _bookings = <FoodBooking>[];
-        _requests.clear();
-        _error = accessAwareError;
+        _bookings = bookings;
+        _requests
+          ..clear()
+          ..addEntries(entries);
+        _error = null;
       });
+      _retryDeliveryWindowsForOffice(bookings);
       return;
     }
-
-    final data = result['data'];
-    // Unpaid employee orders are intentionally not shown in My Bookings.
-    // They appear only after the server confirms the payment and booking.
-    final bookings = data is List
-        ? data
-              .whereType<FoodBooking>()
-              .where((booking) => !booking.isPendingPayment)
-              .toList(growable: false)
-        : <FoodBooking>[];
-
-    // Pull each booking's cancellation-request history (for status display).
-    // Per-booking failures are non-fatal, mirroring useFoodBookings.
-    final entries = await Future.wait(
-      bookings.where((b) => (b.id ?? '').isNotEmpty).map((b) async {
-        final id = b.id!;
-        final res = await _foodService.fetchCancellationRequests(bookingId: id);
-        final rows = res['success'] == true && res['data'] is List
-            ? (res['data'] as List).whereType<FoodCancellationRequest>().toList(
-                growable: false,
-              )
-            : const <FoodCancellationRequest>[];
-        return MapEntry<String, List<FoodCancellationRequest>>(id, rows);
-      }),
-    );
-    if (!mounted) return;
-
-    setState(() {
-      _isLoading = false;
-      _bookings = bookings;
-      _requests
-        ..clear()
-        ..addEntries(entries);
-      _error = null;
-    });
-    _retryDeliveryWindowsForOffice(bookings);
   }
 
   void _setFilter(String value) {
@@ -240,7 +302,12 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen>
 
   FoodCancellationRequest? _latestRequest(String? bookingId) {
     if (bookingId == null) return null;
-    final rows = _requests[bookingId];
+    return _latestRequestFromRows(_requests[bookingId]);
+  }
+
+  FoodCancellationRequest? _latestRequestFromRows(
+    List<FoodCancellationRequest>? rows,
+  ) {
     if (rows == null || rows.isEmpty) return null;
     // The API returns requests newest-first, but do not assume input order:
     // pick the newest parseable requested_at and keep server order on ties or
@@ -518,7 +585,7 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen>
             Expanded(
               child: RefreshIndicator(
                 color: FoodColors.blue600,
-                onRefresh: _fetch,
+                onRefresh: _refresh,
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
@@ -611,8 +678,19 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen>
             key: const Key('filter_refresh'),
             label: 'Refresh',
             selected: false,
-            icon: Icons.refresh_rounded,
-            onTap: _fetch,
+            icon: _isLoading ? null : Icons.refresh_rounded,
+            trailing: _isLoading
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      key: Key('filter_refresh_spinner'),
+                      strokeWidth: 2,
+                      color: FoodColors.slate600,
+                    ),
+                  )
+                : null,
+            onTap: _isLoading ? null : _refresh,
           ),
         ],
       ),
@@ -623,8 +701,9 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen>
     Key? key,
     required String label,
     required bool selected,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
     IconData? icon,
+    Widget? trailing,
   }) {
     final foreground = selected ? Colors.white : FoodColors.slate600;
     return Material(
@@ -647,6 +726,10 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen>
                 const SizedBox(width: 6),
               ],
               Text(label, style: FxText.titleSm(color: foreground)),
+              if (trailing != null) ...[
+                const SizedBox(width: 6),
+                trailing,
+              ],
             ],
           ),
         ),
@@ -683,10 +766,14 @@ class _FoodBookingsScreenState extends State<FoodBookingsScreen>
     final requestStatus = (request?.status ?? '').toUpperCase();
     final hasActiveRequest =
         requestStatus == 'PENDING' || requestStatus == 'APPROVED';
+    final isCompleted =
+        (booking.fulfillmentStatus ?? '').trim().toUpperCase() == 'COMPLETED' ||
+        (booking.collectionStatus ?? '').trim().toUpperCase() == 'COLLECTED';
     final canCancel =
         (booking.status == 'CONFIRMED' ||
             booking.status == 'PENDING_PAYMENT') &&
-        !hasActiveRequest;
+        !hasActiveRequest &&
+        !isCompleted;
     final canPickup =
         booking.status == 'CONFIRMED' && booking.fulfillmentStatus == 'READY';
     final canPay = booking.requiresPayment && (booking.id ?? '').isNotEmpty;

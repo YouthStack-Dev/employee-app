@@ -80,6 +80,8 @@ class ApiConstants {
       '/api/v1/payments/${Uri.encodeComponent(paymentId)}';
   static String foodPaymentReconcile(String paymentId) =>
       '/api/v1/payments/${Uri.encodeComponent(paymentId)}/reconcile';
+  static String foodRefundReconcile(String refundId) =>
+      '/api/v1/refunds/${Uri.encodeComponent(refundId)}/reconcile';
   static String foodPaymentReturnUrl(String paymentId) =>
       '$foodBaseUrl/payment/return?payment_id=${Uri.encodeComponent(paymentId)}';
   static String foodBookingCancellationRequests(String bookingId) =>

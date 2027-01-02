@@ -571,6 +571,24 @@ void main() {
       expect(adapter.capturedHeaders.single['Idempotency-Key'], 'my-key');
     });
 
+    test('requestCancellation maps completed-booking rejection copy', () async {
+      final adapter = _QueueAdapter([
+        _ResponseSpec(<String, dynamic>{
+          'detail': {
+            'code': 'FOOD_BOOKING_ALREADY_COMPLETED',
+            'message': 'Completed bookings cannot be cancelled',
+          },
+        }, statusCode: 409),
+      ]);
+
+      final result = await _serviceWith(
+        adapter,
+      ).requestCancellation(bookingId: 'bk_1', reason: 'Out of office');
+
+      expect(result['success'], isFalse);
+      expect(result['error'], 'Completed bookings cannot be cancelled.');
+    });
+
     test(
       'fetchCancellationRequests and fetchCollection parse responses',
       () async {
@@ -840,5 +858,41 @@ void main() {
     final refunds = result['data'] as List<FoodRefund>;
     expect(refunds.single.id, 'refund_1');
     expect(refunds.single.amount, '120.00');
+  });
+
+  test('reconcileRefund POSTs to the refund reconcile endpoint', () async {
+    final adapter = _QueueAdapter([
+      _ResponseSpec(<String, dynamic>{
+        'id': 'refund_1',
+        'booking_id': 'bk_1',
+        'amount': '120.00',
+        'currency': 'INR',
+        'status': 'SUCCEEDED',
+        'refund_type': 'GATEWAY',
+        'refund_arn': 'arn-1',
+      }),
+    ]);
+
+    final result = await _serviceWith(
+      adapter,
+    ).reconcileRefund(refundId: 'refund_1');
+
+    expect(result['success'], isTrue);
+    final refund = result['data'] as FoodRefund;
+    expect(refund.id, 'refund_1');
+    expect(refund.status, 'SUCCEEDED');
+    expect(refund.refundArn, 'arn-1');
+    expect(adapter.capturedMethods.single, 'POST');
+    expect(
+      adapter.capturedUris.single,
+      endsWith('/api/v1/refunds/refund_1/reconcile'),
+    );
+  });
+
+  test('reconcileRefund rejects a blank id without a network call', () async {
+    final adapter = _QueueAdapter([_ResponseSpec(<dynamic>[])]);
+    final result = await _serviceWith(adapter).reconcileRefund(refundId: ' ');
+    expect(result['success'], isFalse);
+    expect(adapter.callCount, 0);
   });
 }

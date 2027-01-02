@@ -272,6 +272,14 @@ class FoodApiService {
         .toList(growable: false);
   }
 
+  /// POST /api/v1/refunds/{id}/reconcile — asks the server to re-check a
+  /// pending gateway refund with Cashfree. Employees may reconcile refunds
+  /// belonging to their own bookings.
+  Future<FoodRefund> reconcileRefund(String refundId) async {
+    final data = await _postObject(ApiConstants.foodRefundReconcile(refundId));
+    return FoodRefund.fromJson(data);
+  }
+
   /// POST /api/v1/bookings — creates **one** booking for a single
   /// publication (one date + one meal) with 1..100 items.
   Future<FoodBooking> createBooking(FoodBookingRequest request) async {

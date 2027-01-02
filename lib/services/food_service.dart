@@ -16,9 +16,10 @@ import 'food_api_service.dart';
 ///
 /// Covers session, menu discovery, bookings, booking creation, direct
 /// cancellation (PENDING_PAYMENT), vendor-reviewed cancellation requests
-/// (CONFIRMED), pickup/collection details, active delivery windows, and
-/// Cashfree payments (create, status and reconcile). Nothing is submitted
-/// automatically — callers invoke write methods explicitly.
+/// (CONFIRMED), pickup/collection details, active delivery windows, Cashfree
+/// payments (create, status and reconcile) and owned gateway refund
+/// reconciliation. Nothing is submitted automatically — callers invoke write
+/// methods explicitly.
 class FoodService {
   FoodService({FoodApiService? apiService})
     : _apiService = apiService ?? FoodApiService();
@@ -275,6 +276,35 @@ class FoodService {
           e,
           fallback: 'Unable to load refunds. Please try again.',
         ),
+      };
+    } catch (_) {
+      return {
+        'success': false,
+        'error': 'Something went wrong. Please try again.',
+      };
+    }
+  }
+
+  /// POST /api/v1/refunds/{id}/reconcile — authoritative provider check for a
+  /// pending gateway refund owned by the employee.
+  Future<Map<String, dynamic>> reconcileRefund({
+    required String refundId,
+  }) async {
+    final id = refundId.trim();
+    if (id.isEmpty) {
+      return {'success': false, 'error': 'Refund not found.'};
+    }
+    try {
+      final refund = await _apiService.reconcileRefund(id);
+      return {'success': true, 'data': refund};
+    } on DioException catch (e) {
+      return {
+        'success': false,
+        'error': FoodApiError.resolve(
+          e,
+          fallback: 'Unable to check the refund status. Please try again.',
+        ),
+        if (FoodApiError.code(e) != null) 'code': FoodApiError.code(e),
       };
     } catch (_) {
       return {

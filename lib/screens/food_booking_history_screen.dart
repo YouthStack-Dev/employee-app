@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../constants/app_theme.dart';
 import '../models/food_booking_model.dart';
 import '../models/food_timeline_model.dart';
+import '../services/food_refund_sync.dart';
 import '../services/food_service.dart';
 import '../widgets/food_ui.dart';
 import '../widgets/fx_widgets.dart';
@@ -30,6 +31,7 @@ class _FoodBookingHistoryScreenState extends State<FoodBookingHistoryScreen> {
   String? _error;
   List<FoodBookingTimelineEvent> _timeline = const <FoodBookingTimelineEvent>[];
   List<FoodRefund> _refunds = const <FoodRefund>[];
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -47,36 +49,55 @@ class _FoodBookingHistoryScreenState extends State<FoodBookingHistoryScreen> {
       });
       return;
     }
+    final generation = ++_loadGeneration;
     setState(() {
       _isLoading = true;
       _error = null;
     });
-    final results = await Future.wait([
-      _foodService.fetchBookingTimeline(bookingId: bookingId),
-      _foodService.fetchBookingRefunds(bookingId: bookingId),
-    ]);
-    if (!mounted) return;
 
-    final timelineResult = results[0];
-    final refundsResult = results[1];
-    final timelineOk = timelineResult['success'] == true;
-    final refundsOk = refundsResult['success'] == true;
-    setState(() {
-      _isLoading = false;
-      _timeline = timelineOk && timelineResult['data'] is List
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final results = await Future.wait([
+        _foodService.fetchBookingTimeline(bookingId: bookingId),
+        _foodService.fetchBookingRefunds(bookingId: bookingId),
+      ]);
+      if (!mounted || generation != _loadGeneration) return;
+
+      final timelineResult = results[0];
+      final refundsResult = results[1];
+      final timelineOk = timelineResult['success'] == true;
+      final refundsOk = refundsResult['success'] == true;
+      final timeline = timelineOk && timelineResult['data'] is List
           ? (timelineResult['data'] as List)
                 .whereType<FoodBookingTimelineEvent>()
                 .toList()
           : const <FoodBookingTimelineEvent>[];
-      _refunds = refundsOk && refundsResult['data'] is List
+      final refunds = refundsOk && refundsResult['data'] is List
           ? (refundsResult['data'] as List).whereType<FoodRefund>().toList()
           : const <FoodRefund>[];
-      _error = timelineOk && refundsOk
-          ? null
-          : (timelineResult['error']?.toString() ??
-                refundsResult['error']?.toString() ??
-                'Unable to load booking history. Please try again.');
-    });
+
+      // Settle pending gateway refunds whose Cashfree webhook was missed,
+      // then refetch timeline and refund records once to show final state.
+      if (attempt == 0 && refundsOk && refunds.isNotEmpty) {
+        final reconciled = await reconcilePendingGatewayRefunds(
+          _foodService,
+          refunds,
+        );
+        if (!mounted || generation != _loadGeneration) return;
+        if (reconciled) continue;
+      }
+
+      setState(() {
+        _isLoading = false;
+        _timeline = timeline;
+        _refunds = refunds;
+        _error = timelineOk && refundsOk
+            ? null
+            : (timelineResult['error']?.toString() ??
+                  refundsResult['error']?.toString() ??
+                  'Unable to load booking history. Please try again.');
+      });
+      return;
+    }
   }
 
   String _label(String? value) {
@@ -91,6 +112,21 @@ class _FoodBookingHistoryScreenState extends State<FoodBookingHistoryScreen> {
               : '${word[0].toUpperCase()}${word.substring(1)}',
         )
         .join(' ');
+  }
+
+  String _refundStatusLabel(String? value) {
+    switch ((value ?? '').trim().toUpperCase()) {
+      case 'SUCCEEDED':
+        return 'Refunded';
+      case 'RECORDED':
+        return 'Credited';
+      case 'PENDING':
+        return 'Pending';
+      case 'FAILED':
+        return 'Failed';
+      default:
+        return _label(value);
+    }
   }
 
   String _timestamp(String? value) {
@@ -302,7 +338,7 @@ class _FoodBookingHistoryScreenState extends State<FoodBookingHistoryScreen> {
                 ),
               ),
               FxPill(
-                text: _label(refund.status),
+                text: _refundStatusLabel(refund.status),
                 color: color,
                 background: background,
               ),

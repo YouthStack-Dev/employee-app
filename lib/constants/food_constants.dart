@@ -99,6 +99,8 @@ const Map<String, String> foodErrorMessages = {
   // Cancellation / collection
   'FOOD_BOOKING_NOT_FOUND': 'Booking not found.',
   'FOOD_BOOKING_NOT_CANCELLABLE': 'This booking can no longer be cancelled.',
+  'FOOD_BOOKING_ALREADY_COMPLETED':
+      'Completed bookings cannot be cancelled.',
   'FOOD_CANCELLATION_REQUEST_REQUIRED':
       'Confirmed bookings need a cancellation request.',
   'FOOD_CANCELLATION_REQUEST_PENDING':
